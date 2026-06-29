@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { signIn } from "next-auth/react";
+import { signIn, getSession } from "next-auth/react";
 import { requestOtp } from "@/app/actions/auth";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -98,7 +98,10 @@ export default function SignInPage() {
     } else {
       toast.success("Successfully authenticated!");
       setStep("success");
-      setTimeout(() => router.push("/"), 1500);
+      // Fetch session to check role
+      const session = await getSession();
+      const isAdmin = session?.role === "ADMIN";
+      setTimeout(() => router.push(isAdmin ? "/admin/levels" : "/"), 1500);
     }
   };
 

@@ -9,12 +9,14 @@ declare module "next-auth" {
       image?: string | null;
     };
     newUser?: boolean;
+    role?: string;
     // We intentionally omit accessToken from the client Session type
   }
 
   interface User {
     accessToken?: string;
     newUser?: boolean;
+    role?: string;
   }
 }
 
@@ -22,5 +24,6 @@ declare module "next-auth/jwt" {
   interface JWT {
     accessToken?: string;
     newUser?: boolean;
+    role?: string;
   }
 }

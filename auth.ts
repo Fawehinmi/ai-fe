@@ -34,11 +34,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           // Backend returns { access_token: string, newUser: boolean }
           
           if (data.access_token) {
+            // Decode the JWT to get the role using atob (Edge-compatible)
+            const payload = JSON.parse(atob(data.access_token.split('.')[1]));
             return {
               id: credentials.email as string, // id is required by next-auth User type
               email: credentials.email as string,
               accessToken: data.access_token,
               newUser: data.newUser,
+              role: payload.role,
             };
           }
           return null;
@@ -69,9 +72,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
           if (res.ok) {
             const data = await res.json();
+            // Decode JWT to get role using atob (Edge-compatible)
+            const payload = JSON.parse(atob(data.access_token.split('.')[1]));
             // Attach token to the user object so it can be passed to the jwt callback
             user.accessToken = data.access_token;
             user.newUser = data.newUser;
+            user.role = payload.role;
             return true;
           }
           return false;
@@ -87,6 +93,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (user) {
         token.accessToken = user.accessToken;
         token.newUser = user.newUser;
+        token.role = user.role;
       }
       return token;
     },
@@ -95,6 +102,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // Deliberately NOT exposing accessToken to the client session
       if (token?.newUser !== undefined) {
          session.newUser = token.newUser as boolean;
+      }
+      if (token?.role) {
+         session.role = token.role as string;
       }
       return session;
     },

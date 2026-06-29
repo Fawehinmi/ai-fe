@@ -117,3 +117,29 @@ body {
   background: var(--glow-color-2);
 }
 
+/* Admin form input utility */
+.admin-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(75, 85, 99, 0.5);
+  background: rgba(17, 24, 39, 0.6);
+  color: #e2e8f0;
+  font-size: 0.875rem;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.admin-input::placeholder {
+  color: #4b5563;
+}
+
+.admin-input:focus {
+  border-color: rgba(37, 99, 235, 0.7);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.admin-input option {
+  background: #1e293b;
+}
+
