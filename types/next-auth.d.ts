@@ -10,12 +10,14 @@ declare module "next-auth" {
     };
     newUser?: boolean;
     role?: string;
+    onboardingCompleted?: boolean;
     // We intentionally omit accessToken from the client Session type
   }
 
   interface User {
     accessToken?: string;
     newUser?: boolean;
+    onboardingCompleted?: boolean;
     role?: string;
   }
 }
@@ -24,6 +26,7 @@ declare module "next-auth/jwt" {
   interface JWT {
     accessToken?: string;
     newUser?: boolean;
+    onboardingCompleted?: boolean;
     role?: string;
   }
 }

@@ -20,8 +20,19 @@ export default auth((req) => {
 
   // Redirect admins attempting to visit the home page to the admin dashboard
   if (req.nextUrl.pathname === "/") {
-    if (req.auth?.role === "ADMIN") {
-      return NextResponse.redirect(new URL("/admin/levels", req.nextUrl));
+    // if (req.auth?.role === "ADMIN") {
+    //   return NextResponse.redirect(new URL("/admin/levels", req.nextUrl));
+    // }
+    // Redirect learners who haven't finished onboarding
+    if (req.auth && req.auth.role !== "ADMIN" && req.auth.onboardingCompleted === false) {
+      return NextResponse.redirect(new URL("/onboarding", req.nextUrl));
+    }
+  }
+
+  // Protect /onboarding — must be authenticated
+  if (req.nextUrl.pathname.startsWith("/onboarding")) {
+    if (!req.auth) {
+      return NextResponse.redirect(new URL("/signin", req.nextUrl));
     }
   }
 });

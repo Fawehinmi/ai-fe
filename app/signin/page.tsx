@@ -98,10 +98,16 @@ export default function SignInPage() {
     } else {
       toast.success("Successfully authenticated!");
       setStep("success");
-      // Fetch session to check role
+      // Fetch session to check role and onboarding status
       const session = await getSession();
       const isAdmin = session?.role === "ADMIN";
-      setTimeout(() => router.push(isAdmin ? "/admin/levels" : "/"), 1500);
+      const needsOnboarding = !isAdmin && session?.onboardingCompleted === false;
+      const destination = isAdmin
+        ? "/admin/levels"
+        : needsOnboarding
+        ? "/onboarding"
+        : "/";
+      setTimeout(() => router.push(destination), 1500);
     }
   };
 

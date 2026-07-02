@@ -104,7 +104,8 @@ export default function SignUpPage() {
     } else {
       toast.success("Account activated successfully!");
       setStep("success");
-      setTimeout(() => router.push("/"), 1500);
+      // New users always need to complete onboarding
+      setTimeout(() => router.push("/onboarding"), 1500);
     }
   };
 

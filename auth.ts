@@ -42,6 +42,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               accessToken: data.access_token,
               newUser: data.newUser,
               role: payload.role,
+              onboardingCompleted: payload.onboardingCompleted,
             };
           }
           return null;
@@ -78,6 +79,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             user.accessToken = data.access_token;
             user.newUser = data.newUser;
             user.role = payload.role;
+            user.onboardingCompleted = payload.onboardingCompleted;
             return true;
           }
           return false;
@@ -94,6 +96,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.accessToken = user.accessToken;
         token.newUser = user.newUser;
         token.role = user.role;
+        token.onboardingCompleted = user.onboardingCompleted;
       }
       return token;
     },
@@ -105,6 +108,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
       if (token?.role) {
          session.role = token.role as string;
+      }
+      if (token?.onboardingCompleted !== undefined) {
+         session.onboardingCompleted = token.onboardingCompleted as boolean;
       }
       return session;
     },
