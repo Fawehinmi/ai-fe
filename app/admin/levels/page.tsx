@@ -11,6 +11,7 @@ import {
   type LearnerLevel,
   type CreateLevelPayload,
 } from "@/lib/api/learner-levels";
+import { PopConfirm } from "@/components/PopConfirm";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type FormData = {
@@ -103,7 +104,6 @@ export default function LevelsPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Delete this level? This cannot be undone.")) return;
     setDeletingId(id);
     try {
       await deleteLevel(id);
@@ -224,14 +224,15 @@ export default function LevelsPage() {
                       >
                         <EditIcon />
                       </button>
-                      <button
-                        onClick={() => handleDelete(level._id)}
-                        disabled={deletingId === level._id}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all duration-150 disabled:opacity-40"
-                        title="Delete"
-                      >
-                        {deletingId === level._id ? <Spinner size="sm" /> : <TrashIcon />}
-                      </button>
+                      <PopConfirm title="Delete Level?" description="This cannot be undone." onConfirm={() => handleDelete(level._id)}>
+                        <button
+                          disabled={deletingId === level._id}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all duration-150 disabled:opacity-40"
+                          title="Delete"
+                        >
+                          {deletingId === level._id ? <Spinner size="sm" /> : <TrashIcon />}
+                        </button>
+                      </PopConfirm>
                     </div>
                   </td>
                 </tr>

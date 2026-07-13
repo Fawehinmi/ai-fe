@@ -18,6 +18,7 @@ import {
   type QuestionOption,
   type CreateQuestionPayload,
 } from "@/lib/api/placement-questions";
+import { PopConfirm } from "@/components/PopConfirm";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Panel = "list" | "form" | "ai";
@@ -170,7 +171,6 @@ export default function QuestionsPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Delete this question?")) return;
     setDeletingId(id);
     try {
       await deleteQuestion(id);
@@ -642,14 +642,15 @@ export default function QuestionsPage() {
                       >
                         <EditIcon />
                       </button>
-                      <button
-                        onClick={() => handleDelete(q._id)}
-                        disabled={deletingId === q._id}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all duration-150 disabled:opacity-40"
-                        title="Delete"
-                      >
-                        {deletingId === q._id ? <Spinner size="sm" /> : <TrashIcon />}
-                      </button>
+                      <PopConfirm title="Delete Question?" onConfirm={() => handleDelete(q._id)}>
+                        <button
+                          disabled={deletingId === q._id}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all duration-150 disabled:opacity-40"
+                          title="Delete"
+                        >
+                          {deletingId === q._id ? <Spinner size="sm" /> : <TrashIcon />}
+                        </button>
+                      </PopConfirm>
                     </div>
                   </td>
                 </tr>
