@@ -14,8 +14,9 @@ export async function GET(
   const res = await fetch(`${BACKEND_URL}/admin/lessons/${lessonId}/assessment`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (res.status === 404) return NextResponse.json(null, { status: 404 });
-  const data = await res.json();
+  if (res.status === 404 || res.status === 204) return NextResponse.json(null, { status: 404 });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
   return NextResponse.json(data, { status: res.status });
 }
 

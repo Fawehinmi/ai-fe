@@ -5,6 +5,7 @@ export interface Course {
   description?: string;
   thumbnail?: string;
   order: number;
+  price: number;
   isPublished: boolean;
   createdAt: string;
   updatedAt: string;
@@ -16,6 +17,7 @@ export interface CreateCoursePayload {
   description?: string;
   thumbnail?: string;
   order?: number;
+  price?: number;
 }
 
 export type UpdateCoursePayload = Partial<CreateCoursePayload & { isPublished: boolean }>;
@@ -87,4 +89,35 @@ export async function reorderCourses(items: ReorderItem[]): Promise<void> {
     body: JSON.stringify({ items }),
   });
   if (!res.ok) throw new Error("Failed to reorder courses");
+}
+
+export async function uploadCourseThumbnail(
+  courseId: string,
+  file: File,
+  onProgress?: (pct: number) => void
+): Promise<Course> {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/admin/courses/${courseId}/thumbnail`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        reject(new Error("Upload failed"));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Upload failed"));
+    xhr.send(formData);
+  });
 }

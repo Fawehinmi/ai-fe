@@ -28,6 +28,7 @@ type FormState = {
   description: string;
   thumbnail: string;
   order: string;
+  price: string;
 };
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
@@ -49,6 +50,7 @@ export default function CoursesPage() {
     description: "",
     thumbnail: "",
     order: "1",
+    price: "0",
   });
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export default function CoursesPage() {
       description: "",
       thumbnail: "",
       order: String(courses.length + 1),
+      price: "0",
     });
     setThumbPreview("");
     setSlideOver(true);
@@ -106,6 +109,7 @@ export default function CoursesPage() {
       description: course.description ?? "",
       thumbnail: course.thumbnail ?? "",
       order: String(course.order),
+      price: String(course.price ?? 0),
     });
     setThumbPreview(course.thumbnail ?? "");
     setSlideOver(true);
@@ -126,6 +130,7 @@ export default function CoursesPage() {
         description: form.description.trim() || undefined,
         thumbnail: form.thumbnail.trim() || undefined,
         order: parseInt(form.order, 10) || 1,
+        price: parseFloat(form.price) || 0,
       };
 
       if (editingCourse) {
@@ -215,6 +220,7 @@ export default function CoursesPage() {
                 <th className="px-4 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider w-16">Thumb</th>
                 <th className="px-4 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Title</th>
                 <th className="px-4 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider hidden md:table-cell">Level</th>
+                <th className="px-4 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Price</th>
                 <th className="px-4 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
                 <th className="px-4 py-4 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>
               </tr>
@@ -248,6 +254,10 @@ export default function CoursesPage() {
                     <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/20">
                       {getLevelName(course)}
                     </span>
+                  </td>
+                  {/* Price */}
+                  <td className="px-4 py-3 text-slate-300 font-medium">
+                    {course.price > 0 ? `₦${course.price.toLocaleString()}` : "Free"}
                   </td>
                   {/* Published toggle */}
                   <td className="px-4 py-3">
@@ -398,15 +408,27 @@ export default function CoursesPage() {
                 />
               </Field>
 
-              <Field label="Display Order">
-                <input
-                  type="number"
-                  min={1}
-                  value={form.order}
-                  onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
-                  className="admin-input w-24"
-                />
-              </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Display Order">
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.order}
+                    onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
+                    className="admin-input w-full"
+                  />
+                </Field>
+                <Field label="Price (NGN)">
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.price}
+                    onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                    className="admin-input w-full"
+                    placeholder="0 for free"
+                  />
+                </Field>
+              </div>
 
               <div className="flex items-center gap-3 pt-2">
                 <button

@@ -105,8 +105,8 @@ export default function SignInPage() {
       const destination = isAdmin
         ? "/admin/levels"
         : needsOnboarding
-        ? "/onboarding"
-        : "/";
+          ? "/onboarding"
+          : "/dashboard";
       setTimeout(() => router.push(destination), 1500);
     }
   };

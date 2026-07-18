@@ -22,7 +22,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-import { getCourse, updateCourse, toggleCoursePublish, type Course } from "@/lib/api/courses";
+import { getCourse, updateCourse, toggleCoursePublish, uploadCourseThumbnail, type Course } from "@/lib/api/courses";
 import {
   getSections,
   createSection,
@@ -58,11 +58,12 @@ export default function CourseBuilderPage() {
   const [detailForm, setDetailForm] = useState({
     title: "",
     description: "",
-    thumbnail: "",
     levelId: "",
     order: "1",
   });
   const [thumbPreview, setThumbPreview] = useState("");
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [savingDetails, setSavingDetails] = useState(false);
   const [togglingPublish, setTogglingPublish] = useState(false);
 
@@ -115,32 +116,39 @@ export default function CourseBuilderPage() {
     setDetailForm({
       title: c.title,
       description: c.description ?? "",
-      thumbnail: c.thumbnail ?? "",
       levelId: lvlId,
       order: String(c.order),
     });
     setThumbPreview(c.thumbnail ?? "");
+    setThumbnailFile(null);
+    setUploadProgress(0);
   }
 
   async function handleSaveDetails(e: React.FormEvent) {
     e.preventDefault();
     if (!course) return;
     setSavingDetails(true);
+    setUploadProgress(0);
     try {
+      if (thumbnailFile) {
+        await uploadCourseThumbnail(course._id, thumbnailFile, setUploadProgress);
+      }
+      
       const updated = await updateCourse(course._id, {
         title: detailForm.title.trim(),
         description: detailForm.description.trim() || undefined,
-        thumbnail: detailForm.thumbnail.trim() || undefined,
         levelId: detailForm.levelId,
         order: parseInt(detailForm.order, 10) || course.order,
       });
       setCourse(updated);
       setEditingDetails(false);
+      setThumbnailFile(null);
       toast.success("Course details saved");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to save details");
     } finally {
       setSavingDetails(false);
+      setUploadProgress(0);
     }
   }
 
@@ -318,16 +326,26 @@ export default function CourseBuilderPage() {
                 <img src={thumbPreview} alt="preview" className="w-full h-32 object-cover rounded-xl border border-slate-700/60" onError={() => setThumbPreview("")} />
               )}
               <div>
-                <label className="form-label">Thumbnail URL</label>
-                <input
-                  type="url"
-                  value={detailForm.thumbnail}
-                  onChange={(e) => {
-                    setDetailForm((f) => ({ ...f, thumbnail: e.target.value }));
-                    setThumbPreview(e.target.value);
-                  }}
-                  className="admin-input"
-                />
+                <label className="form-label">Course Thumbnail</label>
+                <div className="flex flex-col gap-2">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        setThumbnailFile(file);
+                        setThumbPreview(URL.createObjectURL(file));
+                      }
+                    }}
+                    className="admin-input p-2"
+                  />
+                  {uploadProgress > 0 && uploadProgress < 100 && (
+                    <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-2">
+                      <div className="h-full bg-brand-500 transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
