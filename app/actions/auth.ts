@@ -22,14 +22,17 @@ export async function requestOtp(email: string) {
   }
 }
 
-export async function requestSignup(email: string, firstName: string, lastName: string) {
+export async function requestSignup(email: string, firstName: string, lastName: string, referralCode?: string) {
   const backendUrl = process.env.BACKEND_URL || "http://localhost:7000";
   
   try {
+    const body: Record<string, string> = { email, firstName, lastName };
+    if (referralCode) body.referralCode = referralCode;
+
     const res = await fetch(`${backendUrl}/auth/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, firstName, lastName }),
+      body: JSON.stringify(body),
     });
 
     if (res.ok) {

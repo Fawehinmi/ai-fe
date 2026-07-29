@@ -153,3 +153,33 @@ body {
   color: #94a3b8;
   margin-bottom: 0.5rem;
 }
+
+/* ─── Landing page utilities ─────────────────────────────── */
+
+/* Scroll-reveal: sections start invisible and slide up */
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lp-reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* FAQ accordion — CSS grid-rows trick (no JS height calc) */
+.faq-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s ease;
+}
+
+.faq-body.open {
+  grid-template-rows: 1fr;
+}
+
+.faq-body-inner {
+  overflow: hidden;
+}

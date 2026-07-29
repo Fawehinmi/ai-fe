@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { requestSignup } from "@/app/actions/auth";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import GlassCard from "@/components/GlassCard";
 import OTPInput from "@/components/OTPInput";
@@ -23,6 +23,7 @@ type AuthStep = "details" | "otp" | "success";
 
 export default function SignUpPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [step, setStep] = useState<AuthStep>("details");
@@ -31,7 +32,8 @@ export default function SignUpPage() {
   const [otpError, setOtpError] = useState(false);
   const [resendTimer, setResendTimer] = useState(59);
   const [socialLoading, setSocialLoading] = useState<"google" | "github" | null>(null);
-  
+  const [referralCode, setReferralCode] = useState<string | null>(null);
+
   // Theme state to easily toggle and preview light/dark modes
   const [isDark, setIsDark] = useState(true);
 
@@ -50,6 +52,12 @@ export default function SignUpPage() {
     const systemPrefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     setIsDark(systemPrefersDark);
   }, []);
+
+  // Capture referral code from ?ref= query param
+  useEffect(() => {
+    const ref = searchParams.get("ref");
+    if (ref) setReferralCode(ref.toUpperCase());
+  }, [searchParams]);
 
   // OTP Countdown timer logic
   useEffect(() => {
@@ -72,7 +80,7 @@ export default function SignUpPage() {
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
 
     setIsSendingCode(true);
-    const res = await requestSignup(email, firstName, lastName);
+    const res = await requestSignup(email, firstName, lastName, referralCode ?? undefined);
     setIsSendingCode(false);
 
     if (res.ok) {
@@ -113,12 +121,12 @@ export default function SignUpPage() {
   const handleResend = async () => {
     if (resendTimer > 0) return;
     setOtpError(false);
-    
+
     const nameParts = name.trim().split(" ");
     const firstName = nameParts[0] || "";
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
 
-    const res = await requestSignup(email, firstName, lastName);
+    const res = await requestSignup(email, firstName, lastName, referralCode ?? undefined);
     if (res.ok) {
       toast.success("A new code has been sent!");
       setResendTimer(59);
@@ -135,10 +143,10 @@ export default function SignUpPage() {
 
   return (
     <div className="min-h-screen w-full flex flex-col items-center justify-center p-4 relative overflow-hidden transition-colors duration-300 bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      
+
       {/* Subtle modern Grid Background */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:14px_24px] pointer-events-none" />
-      
+
       {/* Light / Dark Mode floating selector */}
       <div className="absolute top-6 right-6 z-50">
         <button
@@ -198,6 +206,14 @@ export default function SignUpPage() {
         <GlassCard>
           {step === "details" && (
             <div className="space-y-5 animate-fade-in">
+              {/* Referral code banner */}
+              {referralCode && (
+                <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-semibold text-emerald-400">
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+                  <span>Referral code <strong>{referralCode}</strong> applied! You were invited by a friend.</span>
+                </div>
+              )}
+
               <div className="text-center space-y-1.5">
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                   Join the platform
@@ -284,6 +300,33 @@ export default function SignUpPage() {
                       onChange={(e) => setEmail(e.target.value)}
                       disabled={isSendingCode}
                       className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-sm outline-none transition-all duration-200 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="referral" className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Referral Code <span className="text-slate-500 dark:text-slate-600 font-normal normal-case">(optional)</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none">
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="18" cy="5" r="3" />
+                        <circle cx="6" cy="12" r="3" />
+                        <circle cx="18" cy="19" r="3" />
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                      </svg>
+                    </span>
+                    <input
+                      id="referral"
+                      type="text"
+                      placeholder="e.g A3F9C1B2"
+                      value={referralCode ?? ""}
+                      onChange={(e) => setReferralCode(e.target.value.toUpperCase() || null)}
+                      disabled={isSendingCode}
+                      maxLength={12}
+                      className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-sm outline-none transition-all duration-200 text-slate-900 dark:text-white uppercase tracking-widest font-mono"
                     />
                   </div>
                 </div>

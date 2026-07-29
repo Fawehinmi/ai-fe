@@ -3,7 +3,12 @@
 import { useEffect, useState, use } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from 'next/dynamic';
 import { toast } from "sonner";
+
+const MDViewer = dynamic(() => import("@uiw/react-md-editor").then(mod => mod.default.Markdown), {
+  ssr: false,
+});
 import { 
   getStudentCourse, 
   getMyEnrollment, 
@@ -74,7 +79,7 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
       setEnrollment(enrData);
       setSections(secData);
 
-      let firstLesson = null;
+      let firstLesson: any = null;
 
       if (secData.length > 0) {
         const lPromises = secData.map(s => getStudentSectionLessons(s._id).catch(() => []));
@@ -102,6 +107,32 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
     }
   }
 
+  function getNextLesson(): any | null {
+    if (!activeLesson) return null;
+    
+    for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+      const section = sections[sIdx];
+      const lessons = lessonsMap[section._id] || [];
+      const lIdx = lessons.findIndex(l => l._id === activeLesson._id);
+      
+      if (lIdx !== -1) {
+        if (lIdx < lessons.length - 1) {
+          return lessons[lIdx + 1];
+        } else {
+          for (let nextSIdx = sIdx + 1; nextSIdx < sections.length; nextSIdx++) {
+            const nextSection = sections[nextSIdx];
+            const nextLessons = lessonsMap[nextSection._id] || [];
+            if (nextLessons.length > 0) {
+              return nextLessons[0];
+            }
+          }
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
   async function handleMarkComplete() {
     if (!activeLesson || !enrollment) return;
     setMarking(true);
@@ -109,6 +140,11 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
       const updated = await markLessonComplete(courseId, activeLesson._id);
       setEnrollment(updated);
       toast.success("Lesson completed!");
+
+      const nextLesson = getNextLesson();
+      if (nextLesson) {
+        setActiveLesson(nextLesson);
+      }
     } catch (err) {
       toast.error("Failed to update progress");
     } finally {
@@ -194,7 +230,7 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                           {lesson.title}
                         </div>
                         <div className="text-[10px] uppercase tracking-wider mt-1 opacity-70 flex items-center gap-1">
-                          {lesson.type === 'video' ? (
+                          {lesson.contentType === 'video' ? (
                             <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                               <path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                               <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -204,7 +240,7 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                               <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
                           )}
-                          {lesson.type}
+                          {lesson.contentType}
                         </div>
                       </div>
                     </button>
@@ -225,10 +261,10 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                 {activeLesson.title}
               </h1>
 
-              {activeLesson.type === 'video' && activeLesson.fileUrl && (
+              {activeLesson.contentType === 'video' && activeLesson.videoUrl && (
                 <div className="aspect-video w-full bg-black rounded-xl overflow-hidden mb-8 border border-slate-800/80 shadow-2xl">
                   <video 
-                    src={activeLesson.fileUrl} 
+                    src={activeLesson.videoUrl} 
                     controls 
                     className="w-full h-full"
                     controlsList="nodownload"
@@ -236,36 +272,37 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                 </div>
               )}
 
-              {activeLesson.content && (
-                <div 
-                  className="prose prose-invert prose-slate max-w-none prose-headings:text-white prose-p:text-slate-300 prose-a:text-brand-400 hover:prose-a:text-brand-300"
-                  dangerouslySetInnerHTML={{ __html: activeLesson.content }}
-                />
+              {activeLesson.textContent && (
+                <div className="prose prose-invert prose-slate max-w-none prose-headings:text-white prose-p:text-slate-300 prose-a:text-brand-400 hover:prose-a:text-brand-300 bg-transparent p-0" data-color-mode="dark">
+                  <MDViewer source={activeLesson.textContent} style={{ backgroundColor: 'transparent' }} />
+                </div>
               )}
 
-              {activeLesson.type === 'file' && activeLesson.fileUrl && (
+              {activeLesson.contentType === 'file' && activeLesson.fileUrl && (
                 <div className="mt-8 p-6 border border-slate-800/80 bg-slate-900/60 rounded-xl flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-xl bg-brand-500/10 text-brand-400 flex items-center justify-center">
                       <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        <path d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
                       </svg>
                     </div>
                     <div>
-                      <h4 className="text-white font-bold">Download Resource</h4>
-                      <p className="text-sm text-slate-400">This lesson contains a downloadable file.</p>
+                      <h3 className="font-semibold text-white">Download Resource</h3>
+                      <p className="text-xs text-slate-400 mt-0.5">Supplemental material for this lesson</p>
                     </div>
                   </div>
                   <a 
                     href={activeLesson.fileUrl}
+                    download
                     target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm rounded-xl transition-colors border border-slate-700"
+                    rel="noreferrer"
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium rounded-lg transition-colors border border-slate-700"
                   >
                     Download File
                   </a>
                 </div>
               )}
+
             </div>
             
             {/* Completion Bar */}

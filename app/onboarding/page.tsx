@@ -123,9 +123,7 @@ export default function OnboardingPage() {
   };
 
   const handleGoToDashboard = async () => {
-    // Force session refresh to pick up new onboardingCompleted value
-    await signOut({ redirect: false });
-    router.push("/signin");
+    router.push("/dashboard");
   };
 
   const progress =
@@ -249,18 +247,16 @@ export default function OnboardingPage() {
                     onClick={() =>
                       handleAnswer(questions[currentQuestion]._id, opt.id)
                     }
-                    className={`w-full text-left flex items-center gap-3 px-4 py-3 rounded-xl border text-sm transition-all duration-150 ${
-                      answers[questions[currentQuestion]._id] === opt.id
-                        ? "border-brand-500 bg-brand-500/10 text-brand-300"
-                        : "border-slate-700/60 bg-slate-800/30 text-slate-300 hover:border-slate-600 hover:bg-slate-800/60"
-                    }`}
+                    className={`w-full text-left flex items-center gap-3 px-4 py-3 rounded-xl border text-sm transition-all duration-150 ${answers[questions[currentQuestion]._id] === opt.id
+                      ? "border-brand-500 bg-brand-500/10 text-brand-300"
+                      : "border-slate-700/60 bg-slate-800/30 text-slate-300 hover:border-slate-600 hover:bg-slate-800/60"
+                      }`}
                   >
                     <span
-                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                        answers[questions[currentQuestion]._id] === opt.id
-                          ? "border-brand-500 bg-brand-500"
-                          : "border-slate-600"
-                      }`}
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${answers[questions[currentQuestion]._id] === opt.id
+                        ? "border-brand-500 bg-brand-500"
+                        : "border-slate-600"
+                        }`}
                     >
                       {answers[questions[currentQuestion]._id] === opt.id && (
                         <span className="w-2 h-2 rounded-full bg-white" />
@@ -300,13 +296,12 @@ export default function OnboardingPage() {
                 <button
                   key={i}
                   onClick={() => setCurrentQuestion(i)}
-                  className={`w-2 h-2 rounded-full transition-all duration-150 ${
-                    i === currentQuestion
-                      ? "bg-brand-400 w-4"
-                      : answers[questions[i]._id]
+                  className={`w-2 h-2 rounded-full transition-all duration-150 ${i === currentQuestion
+                    ? "bg-brand-400 w-4"
+                    : answers[questions[i]._id]
                       ? "bg-brand-500/60"
                       : "bg-slate-700"
-                  }`}
+                    }`}
                 />
               ))}
             </div>
@@ -416,9 +411,8 @@ function ScoreStat({
     <div className="text-center">
       <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">{label}</p>
       <p
-        className={`text-lg font-bold ${
-          highlight ? "text-emerald-400" : "text-white"
-        }`}
+        className={`text-lg font-bold ${highlight ? "text-emerald-400" : "text-white"
+          }`}
       >
         {value}
       </p>

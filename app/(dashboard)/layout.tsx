@@ -2,22 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenIcon } from "@/components/AuthIcons";
+import { LogoMark } from "@/components/landing/BrandLogo";
 import { signOut } from "next-auth/react";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex bg-slate-950 text-slate-100">
       {/* Sidebar */}
-      <aside className="w-64 shrink-0 flex flex-col border-r border-slate-800/60 bg-slate-950/80 backdrop-blur-xl">
+      <aside className="w-64 shrink-0 flex flex-col border-r border-slate-800/60 bg-slate-950/80 backdrop-blur-xl h-screen sticky top-0 overflow-hidden">
         {/* Brand */}
         <div className="flex items-center gap-3 px-6 py-5 border-b border-slate-800/60">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 flex items-center justify-center shadow-[0_0_16px_rgba(37,99,235,0.4)]">
-            <BookOpenIcon className="w-5 h-5 text-white" />
-          </div>
+          <LogoMark size={36} />
           <div>
             <span className="text-sm font-bold tracking-tight text-white">
-              AIWIZ
+              AI-BBL
             </span>
             <p className="text-[10px] text-slate-500 leading-none mt-0.5">Learning Platform</p>
           </div>
@@ -33,6 +31,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </NavLink>
           <NavLink href="/payments" icon={<PaymentsIcon />}>
             My Payments
+          </NavLink>
+          <NavLink href="/profile" icon={<ProfileIcon />}>
+            My Profile
           </NavLink>
         </nav>
 
@@ -50,7 +51,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-slate-800/60">
-          <p className="text-[11px] text-slate-600">© 2026 AIWIZ LMS</p>
+          <p className="text-[11px] text-slate-600">&copy; 2026 AI-BBL LMS</p>
         </div>
       </aside>
 
@@ -148,6 +149,15 @@ function PaymentsIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <rect x="2" y="5" width="20" height="14" rx="2" />
       <path d="M2 10h20" />
+    </svg>
+  );
+}
+
+function ProfileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
     </svg>
   );
 }

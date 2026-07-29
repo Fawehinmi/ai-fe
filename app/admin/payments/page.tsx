@@ -34,8 +34,8 @@ export default function AdminPaymentsPage() {
 
   const filtered = payments.filter((p) => {
     const s = search.toLowerCase();
-    const email = typeof p.userId === "object" ? p.userId.email ?? "" : "";
-    const course = typeof p.courseId === "object" ? p.courseId.title ?? "" : "";
+    const email = typeof p.userId === "object" ? p.userId?.email ?? "" : "";
+    const course = typeof p.courseId === "object" ? p.courseId?.title ?? "" : "";
     return (
       email.toLowerCase().includes(s) ||
       course.toLowerCase().includes(s) ||
@@ -118,8 +118,8 @@ export default function AdminPaymentsPage() {
                 </tr>
               ) : (
                 filtered.map((p) => {
-                  const email = typeof p.userId === "object" ? p.userId.email ?? "—" : p.userId;
-                  const course = typeof p.courseId === "object" ? p.courseId.title ?? "—" : p.courseId;
+                  const email = typeof p.userId === "object" ? p.userId?.email ?? "—" : p.userId;
+                  const course = typeof p.courseId === "object" ? p.courseId?.title ?? "—" : p.courseId;
                   return (
                     <tr key={p._id} className="border-b border-slate-800/40 hover:bg-slate-800/30 transition-colors">
                       <td className="px-5 py-3.5 text-slate-400 whitespace-nowrap">
@@ -134,11 +134,10 @@ export default function AdminPaymentsPage() {
                         ₦{p.amount.toLocaleString()}
                       </td>
                       <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                          p.status === "success"
-                            ? "bg-green-500/10 text-green-400 border border-green-500/20"
-                            : "bg-red-500/10 text-red-400 border border-red-500/20"
-                        }`}>
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${p.status === "success"
+                          ? "bg-green-500/10 text-green-400 border border-green-500/20"
+                          : "bg-red-500/10 text-red-400 border border-red-500/20"
+                          }`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${p.status === "success" ? "bg-green-400" : "bg-red-400"}`} />
                           {p.status}
                         </span>
