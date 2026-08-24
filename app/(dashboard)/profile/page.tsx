@@ -12,6 +12,9 @@ interface ProfileData {
     firstName?: string;
     lastName?: string;
     role: string;
+    streakCount?: number;
+    longestStreak?: number;
+    lastStreakDate?: string | null;
   };
   rewardSummary: RewardSummary;
 }
@@ -89,13 +92,19 @@ export default function ProfilePage() {
       </div>
 
       {/* Stats Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="Daily Streak"
+          value={`${user.streakCount || 0} ${user.streakCount === 1 ? "Day" : "Days"}`}
+          icon={<FlameIcon />}
+          accent="amber"
+          glow
+        />
         <StatCard
           label="Total Earned"
           value={`₦${rewardSummary.totalEarned.toLocaleString()}`}
           icon={<CoinIcon />}
           accent="emerald"
-          glow
         />
         <StatCard
           label="Total Rewards"
@@ -307,17 +316,19 @@ function StatCard({
     emerald: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
     indigo: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
     brand: "bg-brand-500/10 text-brand-400 border-brand-500/20",
+    amber: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   };
   const valueMap: Record<string, string> = {
     emerald: "text-emerald-400",
     indigo: "text-indigo-400",
     brand: "text-brand-400",
+    amber: "text-amber-400",
   };
 
   return (
     <div
       className={`p-5 border border-slate-800/60 bg-slate-900/60 rounded-2xl flex flex-col gap-3 ${
-        glow ? "shadow-[0_0_30px_rgba(16,185,129,0.07)]" : ""
+        glow ? "shadow-[0_0_30px_rgba(245,158,11,0.09)]" : ""
       }`}
     >
       <div className="flex items-center justify-between">
@@ -336,6 +347,11 @@ function StatCard({
 }
 
 /* ── Icons ── */
+function FlameIcon() {
+  return (
+    <span className="text-base select-none">🔥</span>
+  );
+}
 function CoinIcon() {
   return (
     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>

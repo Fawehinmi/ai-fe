@@ -35,6 +35,9 @@ export async function GET(_req: NextRequest) {
       firstName: user?.firstName,
       lastName: user?.lastName,
       role: user?.role,
+      streakCount: user?.streakCount ?? 0,
+      longestStreak: user?.longestStreak ?? 0,
+      lastStreakDate: user?.lastStreakDate ?? null,
     },
     rewardSummary,
   });

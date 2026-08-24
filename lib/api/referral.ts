@@ -29,6 +29,9 @@ export async function getMyProfile(): Promise<{
     firstName?: string;
     lastName?: string;
     role: string;
+    streakCount?: number;
+    longestStreak?: number;
+    lastStreakDate?: string | null;
   };
   rewardSummary: RewardSummary;
 }> {

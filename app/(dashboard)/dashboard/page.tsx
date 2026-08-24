@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getMyEnrollments, getMyPayments, type Enrollment, type Payment } from "@/lib/api/student";
+import StreakCard from "@/components/StreakCard";
 
 export default function DashboardPage() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -45,6 +46,9 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-bold text-white tracking-tight">Welcome back!</h1>
         <p className="text-slate-400 mt-1">Ready to continue your learning journey?</p>
       </div>
+
+      {/* Daily Login Streak Card */}
+      <StreakCard />
 
       <div className="space-y-4">
         <div className="flex items-center justify-between">

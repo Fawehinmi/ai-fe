@@ -127,27 +127,23 @@ export default function LevelsPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 animate-fade-in">
+    <div className="space-y-8 animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Learner Levels</h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Define the progression tiers for learners on AIWIZ
+          <h1 className="text-2xl font-bold font-satoshi text-white tracking-tight">Learner Levels</h1>
+          <p className="text-[#a1a1aa] text-sm mt-1 font-inter">
+            Define the progression tiers for learners on AI-BBL
           </p>
         </div>
-        <button
-          id="create-level-btn"
-          onClick={openCreate}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold transition-all duration-200 shadow-[0_4px_16px_rgba(37,99,235,0.35)] hover:scale-[1.02] active:scale-[0.98]"
-        >
+        <button id="create-level-btn" onClick={openCreate} className="adm-btn-primary">
           <PlusIcon />
           New Level
         </button>
       </div>
 
       {/* Table */}
-      <div className="rounded-2xl border border-slate-800/60 overflow-hidden bg-slate-900/40 backdrop-blur-sm">
+      <div className="adm-card">
         {loading ? (
           <div className="flex items-center justify-center py-24">
             <Spinner />
@@ -155,71 +151,58 @@ export default function LevelsPage() {
         ) : levels.length === 0 ? (
           <EmptyState onAdd={openCreate} />
         ) : (
-          <table className="w-full text-sm">
+          <table className="adm-table">
             <thead>
-              <tr className="border-b border-slate-800/60 bg-slate-900/60">
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider w-12">
-                  Order
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  Name
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider hidden md:table-cell">
-                  Description
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  Status
-                </th>
-                <th className="px-6 py-4 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  Actions
-                </th>
+              <tr>
+                <th className="w-12">Order</th>
+                <th>Name</th>
+                <th className="hidden md:table-cell">Description</th>
+                <th>Status</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/40">
+            <tbody>
               {levels.map((level) => (
-                <tr
-                  key={level._id}
-                  className="group hover:bg-slate-800/30 transition-colors duration-150"
-                >
-                  <td className="px-6 py-4">
-                    <span className="w-8 h-8 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-400 font-bold text-sm flex items-center justify-center">
+                <tr key={level._id}>
+                  <td>
+                    <span className="w-8 h-8 rounded-lg bg-[#155EEF]/10 border border-[#155EEF]/20 text-[#155EEF] font-bold text-sm flex items-center justify-center">
                       {level.order}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
+                  <td>
                     <p className="font-semibold text-white">{level.name}</p>
                     <p className="text-slate-500 text-xs mt-0.5 md:hidden line-clamp-1">
                       {level.description}
                     </p>
                   </td>
-                  <td className="px-6 py-4 hidden md:table-cell">
-                    <p className="text-slate-400 line-clamp-2 max-w-xs">{level.description}</p>
+                  <td className="hidden md:table-cell">
+                    <p className="text-[#a1a1aa] line-clamp-2 max-w-xs">{level.description}</p>
                   </td>
-                  <td className="px-6 py-4">
+                  <td>
                     <button
                       onClick={() => handleToggleActive(level)}
                       title={level.isActive ? "Click to deactivate" : "Click to activate"}
                       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 ${
                         level.isActive
-                          ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 hover:bg-red-500/15 hover:text-red-400 hover:border-red-500/25"
-                          : "bg-slate-700/50 text-slate-400 border border-slate-700 hover:bg-emerald-500/15 hover:text-emerald-400 hover:border-emerald-500/25"
+                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
+                          : "bg-slate-700/30 text-slate-400 border border-slate-700/50 hover:bg-emerald-500/10 hover:text-emerald-400 hover:border-emerald-500/20"
                       }`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${level.isActive ? "bg-emerald-400" : "bg-slate-500"}`} />
                       {level.isActive ? "Active" : "Inactive"}
                     </button>
                   </td>
-                  <td className="px-6 py-4">
+                  <td>
                     <div className="flex items-center justify-end gap-2">
                       <Link
                         href={`/admin/levels/${level._id}/questions`}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium text-brand-400 hover:text-white hover:bg-brand-600/20 transition-all duration-150 border border-brand-500/20"
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#155EEF] hover:text-white hover:bg-[#155EEF] transition-all duration-150 border border-[#155EEF]/20"
                       >
                         Questions
                       </Link>
                       <button
                         onClick={() => openEdit(level)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/60 transition-all duration-150"
+                        className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-white hover:bg-white/10 transition-all duration-150"
                         title="Edit"
                       >
                         <EditIcon />
@@ -227,7 +210,7 @@ export default function LevelsPage() {
                       <PopConfirm title="Delete Level?" description="This cannot be undone." onConfirm={() => handleDelete(level._id)}>
                         <button
                           disabled={deletingId === level._id}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all duration-150 disabled:opacity-40"
+                          className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-red-400 hover:bg-red-500/10 transition-all duration-150 disabled:opacity-40"
                           title="Delete"
                         >
                           {deletingId === level._id ? <Spinner size="sm" /> : <TrashIcon />}
@@ -295,7 +278,7 @@ export default function LevelsPage() {
               <button
                 type="button"
                 onClick={closeModal}
-                className="flex-1 py-2.5 rounded-xl border border-slate-700 text-slate-400 text-sm font-medium hover:bg-slate-800/50 transition-colors"
+                className="flex-1 py-2.5 rounded-xl border border-white/10 text-[#a1a1aa] text-sm font-medium hover:bg-white/5 transition-colors"
               >
                 Cancel
               </button>
@@ -303,7 +286,7 @@ export default function LevelsPage() {
                 type="submit"
                 id="level-submit-btn"
                 disabled={saving}
-                className="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 rounded-xl bg-[#155EEF] hover:bg-[#1a6aff] text-white text-sm font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {saving && <Spinner size="sm" />}
                 {editing ? "Save Changes" : "Create Level"}
@@ -329,15 +312,15 @@ function Modal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm"
+        className="absolute inset-0 bg-[#101828]/80 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-md bg-slate-900 border border-slate-800/60 rounded-2xl p-6 shadow-2xl animate-scale-in">
+      <div className="relative w-full max-w-md bg-[#101828] border border-white/10 rounded-2xl p-6 shadow-2xl animate-scale-in">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold text-white">{title}</h2>
+          <h2 className="text-lg font-bold text-white font-satoshi">{title}</h2>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-white hover:bg-white/5 transition-colors"
           >
             <CloseIcon />
           </button>
@@ -384,7 +367,7 @@ function Toggle({
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative w-10 h-6 rounded-full transition-colors duration-200 focus:outline-none ${
-        checked ? "bg-brand-600" : "bg-slate-700"
+        checked ? "bg-[#155EEF]" : "bg-white/10"
       }`}
     >
       <span
@@ -399,15 +382,15 @@ function Toggle({
 function EmptyState({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center py-24 space-y-4">
-      <div className="w-16 h-16 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-center">
-        <svg viewBox="0 0 24 24" className="w-8 h-8 text-slate-600" fill="none" stroke="currentColor" strokeWidth={1.5}>
+      <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+        <svg viewBox="0 0 24 24" className="w-8 h-8 text-[#a1a1aa]" fill="none" stroke="currentColor" strokeWidth={1.5}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
         </svg>
       </div>
-      <p className="text-slate-400 font-medium">No learner levels yet</p>
+      <p className="text-[#a1a1aa] font-medium font-inter">No learner levels yet</p>
       <button
         onClick={onAdd}
-        className="text-sm text-brand-400 hover:text-brand-300 font-medium transition-colors"
+        className="text-sm text-[#155EEF] hover:text-[#1a6aff] font-medium transition-colors"
       >
         + Create your first level
       </button>
@@ -419,7 +402,7 @@ function Spinner({ size = "md" }: { size?: "sm" | "md" }) {
   const s = size === "sm" ? "w-4 h-4 border-2" : "w-8 h-8 border-2";
   return (
     <div
-      className={`${s} rounded-full border-slate-600 border-t-brand-500 animate-spin`}
+      className={`${s} rounded-full border-white/20 border-t-[#155EEF] animate-spin`}
     />
   );
 }

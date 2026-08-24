@@ -33,17 +33,14 @@ export default function OTPInput({
 
   // Handle value change
   const handleChange = (val: string, idx: number) => {
-    // Only accept numeric inputs
     const numericVal = val.replace(/[^0-9]/g, "");
     if (!numericVal) return;
 
-    // Grab the last character in case of double input
     const singleChar = numericVal.substring(numericVal.length - 1);
     const newOtp = [...otp];
     newOtp[idx] = singleChar;
     setOtp(newOtp);
 
-    // Auto-focus next input
     if (idx < length - 1) {
       const nextInput = inputRefs.current[idx + 1];
       if (nextInput) {
@@ -51,7 +48,6 @@ export default function OTPInput({
         setActiveIdx(idx + 1);
       }
     } else {
-      // Last input filled: check if complete and auto-submit
       const finalOtpCode = newOtp.join("");
       if (finalOtpCode.length === length) {
         onSubmit(finalOtpCode);
@@ -59,19 +55,14 @@ export default function OTPInput({
     }
   };
 
-  // Handle keydown actions (Backspace, Arrow keys)
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, idx: number) => {
     if (e.key === "Backspace") {
       e.preventDefault();
-      
       const newOtp = [...otp];
-      
       if (otp[idx] !== "") {
-        // Clear current value
         newOtp[idx] = "";
         setOtp(newOtp);
       } else if (idx > 0) {
-        // If current is empty, clear previous and focus it
         newOtp[idx - 1] = "";
         setOtp(newOtp);
         const prevInput = inputRefs.current[idx - 1];
@@ -91,12 +82,9 @@ export default function OTPInput({
     }
   };
 
-  // Handle paste events
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
     const pastedData = e.clipboardData.getData("text").trim();
-    
-    // Filter numeric characters only and slice to OTP length
     const numericData = pastedData.replace(/[^0-9]/g, "").substring(0, length);
     if (!numericData) return;
 
@@ -108,12 +96,10 @@ export default function OTPInput({
     }
     setOtp(newOtp);
 
-    // Focus the appropriate input
     const focusIdx = Math.min(numericData.length, length - 1);
     inputRefs.current[focusIdx]?.focus();
     setActiveIdx(focusIdx);
 
-    // If paste filled the whole code, submit it
     if (numericData.length === length) {
       onSubmit(numericData);
     }
@@ -121,10 +107,26 @@ export default function OTPInput({
 
   return (
     <div className={`flex flex-col items-center gap-4 ${hasError ? "animate-shake" : ""}`}>
-      <div className="flex gap-2.5 sm:gap-3 justify-center w-full max-w-sm">
+      <div className="flex gap-2 sm:gap-3 justify-center w-full">
         {otp.map((digit, idx) => {
           const isActive = idx === activeIdx;
           const hasValue = digit !== "";
+
+          let borderColor = "rgba(255,255,255,0.12)";
+          let bgColor = "rgba(255,255,255,0.05)";
+          let boxShadow = "none";
+
+          if (hasError) {
+            borderColor = "#ef4444";
+            bgColor = "rgba(239,68,68,0.08)";
+          } else if (isActive) {
+            borderColor = "#155EEF";
+            bgColor = "rgba(21,94,239,0.08)";
+            boxShadow = "0 0 0 3px rgba(21,94,239,0.18)";
+          } else if (hasValue) {
+            borderColor = "rgba(21,94,239,0.50)";
+            bgColor = "rgba(21,94,239,0.06)";
+          }
 
           return (
             <input
@@ -142,39 +144,46 @@ export default function OTPInput({
               onKeyDown={(e) => handleKeyDown(e, idx)}
               onPaste={handlePaste}
               onFocus={() => setActiveIdx(idx)}
-              className={`w-12 h-14 sm:w-14 sm:h-16 text-center text-xl sm:text-2xl font-bold rounded-2xl transition-all duration-200 outline-none
-                ${
-                  isActive
-                    ? "border-2 border-brand-500 shadow-[0_0_15px_rgba(59,130,246,0.3)] bg-white dark:bg-slate-900 scale-105"
-                    : "border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40"
-                }
-                ${
-                  hasValue && !isActive
-                    ? "border-brand-300 dark:border-brand-900 bg-brand-50/10 dark:bg-brand-950/10"
-                    : ""
-                }
-                ${
-                  hasError
-                    ? "border-red-500 dark:border-red-500/80 shadow-[0_0_10px_rgba(239,68,68,0.2)]"
-                    : ""
-                }
-                disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 dark:text-slate-100
-              `}
+              style={{
+                width: "52px",
+                height: "60px",
+                textAlign: "center",
+                fontSize: "1.5rem",
+                fontWeight: 700,
+                fontFamily: "'Satoshi', 'Inter', monospace",
+                borderRadius: "14px",
+                border: `2px solid ${borderColor}`,
+                background: bgColor,
+                boxShadow,
+                color: "#ffffff",
+                outline: "none",
+                caretColor: "#155EEF",
+                transition: "border-color 0.2s, box-shadow 0.2s, background 0.2s",
+                transform: isActive ? "scale(1.06)" : "scale(1)",
+                opacity: isVerifying ? 0.5 : 1,
+                cursor: isVerifying ? "not-allowed" : "text",
+              }}
               aria-label={`Digit ${idx + 1} of OTP`}
             />
           );
         })}
       </div>
-      
-      {/* Active Animation Assist / Prompt */}
-      <div className="h-4 flex items-center justify-center">
+
+      {/* Status message */}
+      <div className="h-5 flex items-center justify-center">
         {isVerifying ? (
-          <span className="text-sm font-medium text-brand-500 dark:text-brand-400 animate-pulse">
+          <span
+            className="text-sm font-medium animate-pulse"
+            style={{ color: "#155EEF", fontFamily: "'Inter', sans-serif" }}
+          >
             Verifying secure credentials...
           </span>
         ) : hasError ? (
-          <span className="text-sm font-medium text-red-500 dark:text-red-400">
-            Incorrect OTP. Please check the code and try again.
+          <span
+            className="text-sm font-medium"
+            style={{ color: "#ef4444", fontFamily: "'Inter', sans-serif" }}
+          >
+            Incorrect code. Please try again.
           </span>
         ) : null}
       </div>
