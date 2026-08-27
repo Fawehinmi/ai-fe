@@ -20,31 +20,31 @@ const LEVEL_STYLES: Record<Level, string> = {
 
 const COURSES: Course[] = [
   {
-    title: "Python for Beginners",
+    title: "AI Fundamentals",
     level: "Beginner",
-    duration: "12 hrs",
-    lessons: 24,
+    duration: "10 hrs",
+    lessons: 20,
     description:
-      "Start your programming journey with Python. Build a solid foundation through hands-on exercises covering variables, control flow, functions, and basic data structures.",
-    topics: ["Variables & Types", "Loops & Functions", "File I/O", "Mini Projects"],
+      "Demystify artificial intelligence from the ground up. Learn how AI systems think, make decisions, and learn from data — no prior experience required.",
+    topics: ["What is AI?", "Neural Networks", "AI Ethics", "Real-world AI"],
   },
   {
-    title: "React & Modern Web Dev",
+    title: "Machine Learning with Python",
     level: "Intermediate",
-    duration: "20 hrs",
-    lessons: 38,
+    duration: "22 hrs",
+    lessons: 40,
     description:
-      "Build interactive UIs with React. Master hooks, component patterns, and state management, then deploy a production-ready app using modern tooling.",
-    topics: ["React Hooks", "State Management", "REST APIs", "Deployment"],
+      "Build and train machine learning models using scikit-learn and TensorFlow. Go from raw data to production-ready predictions through practical, project-driven lessons.",
+    topics: ["Supervised Learning", "Model Evaluation", "Feature Engineering", "Deep Learning"],
   },
   {
-    title: "Data Science Fundamentals",
+    title: "LLMs & Prompt Engineering",
     level: "Advanced",
-    duration: "35 hrs",
-    lessons: 52,
+    duration: "18 hrs",
+    lessons: 34,
     description:
-      "Analyse real-world datasets with Python and pandas. Build and evaluate machine learning models, and communicate insights through clear visualisations.",
-    topics: ["pandas & NumPy", "Data Visualisation", "ML Models", "Case Studies"],
+      "Master the art of working with large language models. Learn advanced prompting strategies, fine-tuning techniques, and how to build AI-powered applications with GPT and open-source LLMs.",
+    topics: ["Prompt Design", "RAG Systems", "Fine-tuning", "AI Agents"],
   },
 ];
 
