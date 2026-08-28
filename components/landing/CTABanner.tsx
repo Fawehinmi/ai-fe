@@ -8,7 +8,7 @@ export default function CTABanner() {
           Ready to start learning?
         </h2>
         <p className="text-brand-100 text-lg mb-10 max-w-xl mx-auto leading-relaxed">
-          Join 12,000+ students already building real skills on AI-BBL.
+          Join 12,000+ students already building real skills on AI-BBI.
           Your first lessons are completely free.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">

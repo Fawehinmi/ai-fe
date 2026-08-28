@@ -1,3 +1,5 @@
+import type { Skill } from "./skills";
+
 export interface Course {
   _id: string;
   levelId: { _id: string; name: string } | string;
@@ -7,6 +9,8 @@ export interface Course {
   order: number;
   price: number;
   isPublished: boolean;
+  requiredSkills?: (Skill | string)[];
+  grantedSkills?: (Skill | string)[];
   createdAt: string;
   updatedAt: string;
 }
@@ -18,6 +22,8 @@ export interface CreateCoursePayload {
   thumbnail?: string;
   order?: number;
   price?: number;
+  requiredSkills?: string[];
+  grantedSkills?: string[];
 }
 
 export type UpdateCoursePayload = Partial<CreateCoursePayload & { isPublished: boolean }>;

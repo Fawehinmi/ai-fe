@@ -196,7 +196,7 @@ export default function Hero() {
             </h1>
 
             <p className="text-lg text-slate-500 max-w-md mb-10 leading-relaxed">
-              AI-BBL combines structured courses with an AI tutor that&apos;s always
+              AI-BBI combines structured courses with an AI tutor that&apos;s always
               available — so you can make real progress at your own pace.
             </p>
 

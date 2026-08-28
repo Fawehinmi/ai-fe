@@ -5,15 +5,19 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { 
-  getStudentCourse, 
-  getMyEnrollment, 
-  enrollInCourse, 
+import {
+  getStudentCourse,
+  getMyEnrollment,
+  enrollInCourse,
   initializePayment,
   getStudentCourseSections,
   getStudentSectionLessons,
-  type Course, 
-  type Enrollment 
+  getCourseEligibility,
+  getCoursePrerequisites,
+  type Course,
+  type Enrollment,
+  type EnrollmentEligibility,
+  type PrerequisiteChainResult,
 } from "@/lib/api/student";
 
 export default function CourseDetailsPage({ params }: { params: Promise<{ courseId: string }> }) {
@@ -25,7 +29,9 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [sections, setSections] = useState<any[]>([]);
   const [lessonsMap, setLessonsMap] = useState<Record<string, any[]>>({});
-  
+  const [eligibility, setEligibility] = useState<EnrollmentEligibility | null>(null);
+  const [prerequisites, setPrerequisites] = useState<PrerequisiteChainResult | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
 
@@ -36,18 +42,22 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
   async function loadData() {
     setLoading(true);
     try {
-      const [cData, enrData, secData] = await Promise.all([
+      const [cData, enrData, secData, eligData, prereqData] = await Promise.all([
         getStudentCourse(courseId),
         getMyEnrollment(courseId),
-        getStudentCourseSections(courseId).catch(() => [])
+        getStudentCourseSections(courseId).catch(() => []),
+        getCourseEligibility(courseId).catch(() => null),
+        getCoursePrerequisites(courseId).catch(() => null),
       ]);
       setCourse(cData);
       setEnrollment(enrData);
       setSections(secData);
+      setEligibility(eligData);
+      setPrerequisites(prereqData);
 
       // load lessons for sections
       if (secData.length > 0) {
-        const lPromises = secData.map(s => getStudentSectionLessons(s._id).catch(() => []));
+        const lPromises = secData.map((s) => getStudentSectionLessons(s._id).catch(() => []));
         const lResults = await Promise.all(lPromises);
         const lMap: Record<string, any[]> = {};
         secData.forEach((s, i) => {
@@ -65,6 +75,11 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
 
   async function handleEnroll() {
     if (!course) return;
+
+    if (eligibility && !eligibility.allowed) {
+      toast.error("You must master all prerequisite skills before enrolling.");
+      return;
+    }
 
     if (course.price > 0) {
       setEnrolling(true);
@@ -116,10 +131,17 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
   }
 
   const isEnrolled = !!enrollment;
+  const isLocked = !isEnrolled && eligibility !== null && !eligibility.allowed;
+  const missingSkills = eligibility?.missingSkills ?? [];
+  const requiredSkills = course.requiredSkills ?? [];
+  const grantedSkills = course.grantedSkills ?? [];
 
   return (
     <div className="max-w-5xl mx-auto animate-fade-in pb-16">
-      <Link href="/courses" className="inline-flex items-center text-xs font-semibold text-slate-500 hover:text-white transition-colors mb-6">
+      <Link
+        href="/courses"
+        className="inline-flex items-center text-xs font-semibold text-slate-500 hover:text-white transition-colors mb-6"
+      >
         &larr; Back to courses
       </Link>
 
@@ -127,15 +149,133 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
         {/* Main Content */}
         <div className="lg:col-span-2 space-y-8">
           <div>
-            <div className="flex items-center gap-3 mb-3">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
               <span className="px-2.5 py-1 rounded-md bg-slate-800 text-[10px] font-bold tracking-wider uppercase text-slate-300 border border-slate-700">
-                {typeof course.levelId === 'object' && course.levelId !== null ? course.levelId.name : "Level"}
+                {typeof course.levelId === "object" && course.levelId !== null
+                  ? (course.levelId as any).name
+                  : "Level"}
               </span>
+              {isLocked && (
+                <span className="px-2.5 py-1 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold tracking-wider uppercase flex items-center gap-1">
+                  <span>🔒</span> Missing {missingSkills.length} Prerequisite Skill(s)
+                </span>
+              )}
             </div>
+
             <h1 className="text-3xl md:text-4xl font-bold text-white tracking-tight mb-4">{course.title}</h1>
-            <p className="text-lg text-slate-400 leading-relaxed">{course.description || "No description provided for this course."}</p>
+            <p className="text-lg text-slate-400 leading-relaxed">
+              {course.description || "No description provided for this course."}
+            </p>
           </div>
 
+          {/* Skill Profiles Section */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Required Skills */}
+            <div className="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-2.5">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                <span>Prerequisite Skills</span>
+                <span className="text-[10px] font-normal text-slate-500">
+                  ({requiredSkills.length})
+                </span>
+              </h3>
+              {requiredSkills.length === 0 ? (
+                <p className="text-xs text-emerald-400/80 font-medium">None required — open to all learners!</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {requiredSkills.map((s: any) => {
+                    const isMissing = missingSkills.some((m) => m._id === s._id);
+                    return (
+                      <span
+                        key={s._id}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1 ${
+                          isMissing
+                            ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                            : "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
+                        }`}
+                      >
+                        {isMissing ? "⚠️ " : "✓ "}
+                        {s.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Granted Skills */}
+            <div className="p-4 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-2.5">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                <span>Skills You Will Master</span>
+                <span className="text-[10px] font-normal text-slate-500">
+                  ({grantedSkills.length})
+                </span>
+              </h3>
+              {grantedSkills.length === 0 ? (
+                <p className="text-xs text-slate-500 italic">No specific skill certifications tagged.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {grantedSkills.map((s: any) => (
+                    <span
+                      key={s._id}
+                      className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-500/10 text-brand-300 border border-brand-500/30 flex items-center gap-1"
+                    >
+                      <span>🏆</span> {s.name}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Locked Pathway / Prerequisite Recommendation Chain */}
+          {isLocked && prerequisites && prerequisites.chain.length > 0 && (
+            <div className="p-6 rounded-3xl bg-amber-500/5 border border-amber-500/20 space-y-4">
+              <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
+                <span>🗺️</span> Recommended Learning Pathway to Unlock This Course
+              </div>
+              <p className="text-xs text-slate-400">
+                You cannot enroll directly yet because you haven&apos;t mastered the required skills. Here is the recommended sequence of courses to complete first:
+              </p>
+
+              <div className="space-y-3 pt-2">
+                {prerequisites.chain.map((step, idx) => (
+                  <div
+                    key={step.course._id}
+                    className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-amber-500/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className="w-7 h-7 rounded-xl bg-amber-500/15 text-amber-300 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <div>
+                        <h4 className="font-bold text-white text-sm">{step.course.title}</h4>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="text-[10px] text-slate-500">Unlocks:</span>
+                          {step.unlocksSkills.map((s) => (
+                            <span
+                              key={s._id}
+                              className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                            >
+                              ✓ {s.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <Link
+                      href={`/courses/${step.course._id}`}
+                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs transition-colors shrink-0 text-center"
+                    >
+                      View Prerequisite &rarr;
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Syllabus Section */}
           <div className="pt-8 border-t border-slate-800/60">
             <h2 className="text-xl font-bold text-white mb-6">Course Syllabus</h2>
             {sections.length === 0 ? (
@@ -158,10 +298,10 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
                         {lessons.length === 0 ? (
                           <div className="px-5 py-3 text-sm text-slate-500 italic">No lessons in this section.</div>
                         ) : (
-                          lessons.map((lesson, lIdx) => (
+                          lessons.map((lesson) => (
                             <div key={lesson._id} className="px-5 py-3.5 flex items-start gap-4 hover:bg-slate-800/30 transition-colors">
                               <div className="mt-0.5 text-slate-500">
-                                {lesson.type === 'video' ? (
+                                {lesson.type === "video" ? (
                                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -175,7 +315,9 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
                               <div>
                                 <h4 className="text-sm font-semibold text-slate-300">{lesson.title}</h4>
                                 {lesson.content && (
-                                  <p className="text-xs text-slate-500 mt-1 line-clamp-1">{lesson.content.replace(/<[^>]+>/g, '')}</p>
+                                  <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+                                    {lesson.content.replace(/<[^>]+>/g, "")}
+                                  </p>
                                 )}
                               </div>
                             </div>
@@ -204,23 +346,46 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
                 </div>
               )}
             </div>
-            
+
             <div className="p-6">
               {isEnrolled ? (
                 <div className="space-y-4">
                   <div className="bg-brand-500/10 border border-brand-500/20 text-brand-400 px-4 py-3 rounded-xl text-center font-semibold text-sm">
                     You are enrolled in this course
                   </div>
-                  <Link href={`/learn/${course._id}`} className="block w-full py-3 text-center bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold rounded-xl transition-colors">
+                  <Link
+                    href={`/learn/${course._id}`}
+                    className="block w-full py-3 text-center bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold rounded-xl transition-colors"
+                  >
                     Continue Learning
                   </Link>
+                </div>
+              ) : isLocked ? (
+                <div className="space-y-4">
+                  <div className="text-2xl font-black text-white text-center">
+                    {course.price > 0 ? `₦${course.price.toLocaleString()}` : "Free"}
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-center space-y-1">
+                    <p className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1">
+                      <span>🔒</span> Enrollment Locked
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Master the {missingSkills.length} prerequisite skill{missingSkills.length > 1 ? "s" : ""} above to unlock.
+                    </p>
+                  </div>
+                  <button
+                    disabled
+                    className="w-full py-3.5 bg-slate-800 text-slate-500 text-sm font-bold rounded-xl cursor-not-allowed opacity-60 flex justify-center"
+                  >
+                    Locked by Prerequisites
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <div className="text-2xl font-black text-white text-center">
                     {course.price > 0 ? `₦${course.price.toLocaleString()}` : "Free"}
                   </div>
-                  <button 
+                  <button
                     onClick={handleEnroll}
                     disabled={enrolling}
                     className="w-full py-3.5 bg-brand-600 hover:bg-brand-500 text-white text-sm font-bold rounded-xl transition-colors shadow-lg shadow-brand-500/20 disabled:opacity-70 flex justify-center"
@@ -232,7 +397,7 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
                     )}
                   </button>
                   <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-                    By enrolling, you gain full access to all sections and lessons. Track your progress and learn at your own pace.
+                    You have mastered all required skills! Enroll to gain immediate access to all lessons and earn new skill credentials.
                   </p>
                 </div>
               )}

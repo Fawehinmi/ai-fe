@@ -11,9 +11,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "AI-BBL — Learn with Intelligence",
+  title: "AI-BBI — Learn with Intelligence",
   description:
-    "AI-BBL is an AI-powered learning platform for students. Explore 200+ courses, get help from your personal AI tutor, and earn verified certificates at your own pace.",
+    "AI-BBI is an AI-powered learning platform for students. Explore 200+ courses, get help from your personal AI tutor, and earn verified certificates at your own pace.",
 };
 
 export default function RootLayout({

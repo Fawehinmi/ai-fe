@@ -17,7 +17,7 @@ const FOOTER_LINKS = [
       { label: "About", href: "#" },
       { label: "Blog", href: "#" },
       { label: "Careers", href: "#" },
-      { label: "Contact", href: "mailto:hello@ai-bbl.com" },
+      { label: "Contact", href: "mailto:hello@ai-bbi.com" },
     ],
   },
   {
@@ -69,7 +69,7 @@ export default function Footer() {
         {/* Bottom bar */}
         <div className="pt-8 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-xs text-slate-400">
-            &copy; {new Date().getFullYear()} AI-BBL. All rights reserved.
+            &copy; {new Date().getFullYear()} AI-BBI. All rights reserved.
           </p>
           <p className="text-xs text-slate-400">
             Built for students who mean business.

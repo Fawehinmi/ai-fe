@@ -20,7 +20,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
           <div className="adm-brand-text">
             <span className="adm-brand-name">
-              AI<span style={{ color: "#155EEF" }}>-BBL</span>
+              AI<span style={{ color: "#155EEF" }}>-BBI</span>
             </span>
             <p className="adm-brand-sub">Admin Panel</p>
           </div>
@@ -30,6 +30,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <nav className="adm-nav">
           <NavLink href="/admin" icon={<DashboardIcon />} exact>
             Dashboard
+          </NavLink>
+          <NavLink href="/admin/skills" icon={<SkillsIcon />}>
+            Skills
           </NavLink>
           <NavLink href="/admin/levels" icon={<LevelsIcon />}>
             Levels
@@ -147,6 +150,15 @@ function LogOutIcon() {
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
       <polyline points="16 17 21 12 16 7"></polyline>
       <line x1="21" y1="12" x2="9" y2="12"></line>
+    </svg>
+  );
+}
+
+function SkillsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
+      <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+      <circle cx="12" cy="12" r="4" />
     </svg>
   );
 }

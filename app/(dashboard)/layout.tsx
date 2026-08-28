@@ -19,7 +19,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <LogoMark size={36} />
             <div>
               <span className="text-sm font-bold tracking-tight text-white">
-                AI-BBL
+                AI-BBI
               </span>
               <p className="text-[10px] text-slate-500 leading-none mt-0.5">Learning Platform</p>
             </div>
@@ -55,7 +55,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           {/* Footer */}
           <div className="px-6 py-4 border-t border-slate-800/60">
-            <p className="text-[11px] text-slate-600">&copy; 2026 AI-BBL LMS</p>
+            <p className="text-[11px] text-slate-600">&copy; 2026 AI-BBI LMS</p>
           </div>
         </aside>
 

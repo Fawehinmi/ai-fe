@@ -14,7 +14,7 @@ export default function BrandLogo({ className = "", variant = "default" }: Brand
     <Link href="/" className={`flex items-center gap-2.5 group ${className}`}>
       <LogoMark />
       <span className={`text-xl font-bold tracking-tight ${textColor}`}>
-        AI<span className={accentColor}>-BBL</span>
+        AI<span className={accentColor}>-BBI</span>
       </span>
     </Link>
   );

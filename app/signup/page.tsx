@@ -107,12 +107,12 @@ function SignUpContent() {
               <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
             </svg>
           </div>
-          <span className="si-logo-text">AI<span className="si-logo-accent">-BBL</span></span>
+          <span className="si-logo-text">AI<span className="si-logo-accent">-BBI</span></span>
         </Link>
 
         <div className="si-left-body">
           <p className="si-tagline">Start learning<br />from day one.</p>
-          <p className="si-sub">Join 50,000+ learners on AI-BBL.</p>
+          <p className="si-sub">Join 50,000+ learners on AI-BBI.</p>
 
           {/* Simple decorative dots */}
           <div className="si-dots" aria-hidden>
@@ -122,7 +122,7 @@ function SignUpContent() {
           </div>
         </div>
 
-        <p className="si-copyright">© {new Date().getFullYear()} AI-BBL</p>
+        <p className="si-copyright">© {new Date().getFullYear()} AI-BBI</p>
       </div>
 
       {/* ── RIGHT PANEL ────────────────────────────────────────── */}
@@ -135,7 +135,7 @@ function SignUpContent() {
               <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
             </svg>
           </div>
-          <span className="si-logo-text">AI<span className="si-logo-accent">-BBL</span></span>
+          <span className="si-logo-text">AI<span className="si-logo-accent">-BBI</span></span>
         </Link>
 
         <div className="si-form-wrap">

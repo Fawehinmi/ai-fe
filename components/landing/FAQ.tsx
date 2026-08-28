@@ -9,9 +9,9 @@ interface FAQItem {
 
 const FAQS: FAQItem[] = [
   {
-    question: "How does AI-BBL work?",
+    question: "How does AI-BBI work?",
     answer:
-      "AI-BBL combines structured video lessons with an AI tutor that's always available. After enrolling in a course, you work through bite-size modules at your own pace. The AI tutor can answer questions, explain concepts differently, and give feedback on exercises — all in plain conversational language.",
+      "AI-BBI combines structured video lessons with an AI tutor that's always available. After enrolling in a course, you work through bite-size modules at your own pace. The AI tutor can answer questions, explain concepts differently, and give feedback on exercises — all in plain conversational language.",
   },
   {
     question: "Is there a free plan?",
@@ -26,7 +26,7 @@ const FAQS: FAQItem[] = [
   {
     question: "What subjects are available?",
     answer:
-      "AI-BBL currently covers programming (Python, JavaScript, React), web development, data science, UI/UX design, business fundamentals, and mathematics. New courses are added each month based on student demand and instructor applications.",
+      "AI-BBI currently covers programming (Python, JavaScript, React), web development, data science, UI/UX design, business fundamentals, and mathematics. New courses are added each month based on student demand and instructor applications.",
   },
   {
     question: "How do I receive my certificate?",
@@ -103,8 +103,8 @@ export default function FAQ() {
             <h2 className="text-3xl font-bold text-slate-900 mb-4">Frequently asked questions</h2>
             <p className="text-slate-500">
               Can&apos;t find an answer? Reach out at{" "}
-              <a href="mailto:hello@ai-bbl.com" className="text-brand-600 hover:underline">
-                hello@ai-bbl.com
+              <a href="mailto:hello@ai-bbi.com" className="text-brand-600 hover:underline">
+                hello@ai-bbi.com
               </a>
             </p>
           </div>

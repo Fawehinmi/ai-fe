@@ -95,7 +95,7 @@ export default function SignInPage() {
               <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
             </svg>
           </div>
-          <span className="si-logo-text">AI<span className="si-logo-accent">-BBL</span></span>
+          <span className="si-logo-text">AI<span className="si-logo-accent">-BBI</span></span>
         </Link>
 
         <div className="si-left-body">
@@ -110,7 +110,7 @@ export default function SignInPage() {
           </div>
         </div>
 
-        <p className="si-copyright">© {new Date().getFullYear()} AI-BBL</p>
+        <p className="si-copyright">© {new Date().getFullYear()} AI-BBI</p>
       </div>
 
       {/* ── RIGHT PANEL ────────────────────────────────────────── */}
@@ -123,7 +123,7 @@ export default function SignInPage() {
               <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
             </svg>
           </div>
-          <span className="si-logo-text">AI<span className="si-logo-accent">-BBL</span></span>
+          <span className="si-logo-text">AI<span className="si-logo-accent">-BBI</span></span>
         </Link>
 
         <div className="si-form-wrap">
@@ -199,7 +199,7 @@ export default function SignInPage() {
 
           {step !== "success" && (
             <p className="si-switch">
-              New to AI-BBL? <Link href="/signup" className="si-link">Create an account</Link>
+              New to AI-BBI? <Link href="/signup" className="si-link">Create an account</Link>
             </p>
           )}
         </div>

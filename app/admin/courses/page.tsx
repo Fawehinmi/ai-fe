@@ -12,6 +12,7 @@ import {
   type Course,
 } from "@/lib/api/courses";
 import { getLevels, type LearnerLevel } from "@/lib/api/learner-levels";
+import { getSkills, type Skill } from "@/lib/api/skills";
 import { PopConfirm } from "@/components/PopConfirm";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -29,12 +30,15 @@ type FormState = {
   thumbnail: string;
   order: string;
   price: string;
+  requiredSkills: string[];
+  grantedSkills: string[];
 };
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function CoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [levels, setLevels] = useState<LearnerLevel[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
   const [levelFilter, setLevelFilter] = useState<string>("");
   const [slideOver, setSlideOver] = useState(false);
@@ -51,11 +55,22 @@ export default function CoursesPage() {
     thumbnail: "",
     order: "1",
     price: "0",
+    requiredSkills: [],
+    grantedSkills: [],
   });
 
   useEffect(() => {
-    Promise.all([fetchCourses(), fetchLevels()]);
+    Promise.all([fetchCourses(), fetchLevels(), fetchSkills()]);
   }, []);
+
+  async function fetchSkills() {
+    try {
+      const data = await getSkills();
+      setSkills(data);
+    } catch {
+      // non-fatal
+    }
+  }
 
   async function fetchCourses(lvl?: string) {
     setLoading(true);
@@ -92,6 +107,8 @@ export default function CoursesPage() {
       thumbnail: "",
       order: String(courses.length + 1),
       price: "0",
+      requiredSkills: [],
+      grantedSkills: [],
     });
     setThumbPreview("");
     setSlideOver(true);
@@ -103,6 +120,14 @@ export default function CoursesPage() {
       typeof course.levelId === "object" && course.levelId !== null
         ? (course.levelId as { _id: string })._id
         : course.levelId;
+
+    const reqSkillIds = (course.requiredSkills ?? []).map((s) =>
+      typeof s === "object" && s !== null ? (s as any)._id : s
+    );
+    const grtSkillIds = (course.grantedSkills ?? []).map((s) =>
+      typeof s === "object" && s !== null ? (s as any)._id : s
+    );
+
     setForm({
       levelId: lvlId,
       title: course.title,
@@ -110,6 +135,8 @@ export default function CoursesPage() {
       thumbnail: course.thumbnail ?? "",
       order: String(course.order),
       price: String(course.price ?? 0),
+      requiredSkills: reqSkillIds,
+      grantedSkills: grtSkillIds,
     });
     setThumbPreview(course.thumbnail ?? "");
     setSlideOver(true);
@@ -131,6 +158,8 @@ export default function CoursesPage() {
         thumbnail: form.thumbnail.trim() || undefined,
         order: parseInt(form.order, 10) || 1,
         price: parseFloat(form.price) || 0,
+        requiredSkills: form.requiredSkills,
+        grantedSkills: form.grantedSkills,
       };
 
       if (editingCourse) {
@@ -239,12 +268,24 @@ export default function CoursesPage() {
                       </div>
                     )}
                   </td>
-                  {/* Title */}
+                  {/* Title & Skills */}
                   <td>
                     <p className="font-semibold text-white">{course.title}</p>
                     {course.description && (
                       <p className="text-slate-500 text-xs mt-0.5 line-clamp-1 max-w-xs">{course.description}</p>
                     )}
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                      {(course.requiredSkills?.length ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                          Req: {course.requiredSkills?.length} skill(s)
+                        </span>
+                      )}
+                      {(course.grantedSkills?.length ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                          Grants: {course.grantedSkills?.length} skill(s)
+                        </span>
+                      )}
+                    </div>
                   </td>
                   {/* Level badge */}
                   <td className="hidden md:table-cell">
@@ -426,6 +467,81 @@ export default function CoursesPage() {
                   />
                 </Field>
               </div>
+
+              {/* Skills Pickers */}
+              <Field label="Prerequisite Skills (Required to Enroll)">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 bg-slate-800/40 rounded-xl border border-slate-700/50">
+                    {skills.length === 0 ? (
+                      <span className="text-xs text-slate-500 italic p-1">No skills created yet. Go to Skills to add some.</span>
+                    ) : (
+                      skills.map((s) => {
+                        const isSelected = form.requiredSkills.includes(s._id);
+                        return (
+                          <button
+                            type="button"
+                            key={s._id}
+                            onClick={() =>
+                              setForm((f) => ({
+                                ...f,
+                                requiredSkills: isSelected
+                                  ? f.requiredSkills.filter((id) => id !== s._id)
+                                  : [...f.requiredSkills, s._id],
+                              }))
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+                              isSelected
+                                ? "bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm"
+                                : "bg-slate-800 text-slate-400 border-slate-700 hover:text-white"
+                            }`}
+                          >
+                            {isSelected ? "✓ " : "+ "}
+                            {s.name}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500">Learners must master all selected skills before they can enroll.</p>
+                </div>
+              </Field>
+
+              <Field label="Granted Skills (Awarded on Completion)">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 bg-slate-800/40 rounded-xl border border-slate-700/50">
+                    {skills.length === 0 ? (
+                      <span className="text-xs text-slate-500 italic p-1">No skills created yet.</span>
+                    ) : (
+                      skills.map((s) => {
+                        const isSelected = form.grantedSkills.includes(s._id);
+                        return (
+                          <button
+                            type="button"
+                            key={s._id}
+                            onClick={() =>
+                              setForm((f) => ({
+                                ...f,
+                                grantedSkills: isSelected
+                                  ? f.grantedSkills.filter((id) => id !== s._id)
+                                  : [...f.grantedSkills, s._id],
+                              }))
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+                              isSelected
+                                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm"
+                                : "bg-slate-800 text-slate-400 border-slate-700 hover:text-white"
+                            }`}
+                          >
+                            {isSelected ? "✓ " : "+ "}
+                            {s.name}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500">Auto-granted to learner's skill mastery records upon completing 100% of this course.</p>
+                </div>
+              </Field>
 
               <div className="flex items-center gap-3 pt-2">
                 <button

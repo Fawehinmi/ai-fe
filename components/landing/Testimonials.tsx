@@ -24,7 +24,7 @@ const TESTIMONIALS: Testimonial[] = [
   },
   {
     quote:
-      "Other platforms felt like video dumps. AI-BBL actually feels structured — the progress dashboard keeps me accountable and the certificate I earned is already on my CV.",
+      "Other platforms felt like video dumps. AI-BBI actually feels structured — the progress dashboard keeps me accountable and the certificate I earned is already on my CV.",
     name: "Priya M.",
     role: "Data Analytics Bootcamp",
     initials: "PM",
@@ -63,7 +63,7 @@ export default function Testimonials() {
           <div className="text-center mb-16">
             <h2 className="text-3xl font-bold text-slate-900 mb-4">What students say</h2>
             <p className="text-slate-500 max-w-md mx-auto">
-              Real feedback from students who&apos;ve completed courses on AI-BBL.
+              Real feedback from students who&apos;ve completed courses on AI-BBI.
             </p>
           </div>
         </SectionReveal>

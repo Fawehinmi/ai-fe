@@ -133,7 +133,7 @@ export default function LevelsPage() {
         <div>
           <h1 className="text-2xl font-bold font-satoshi text-white tracking-tight">Learner Levels</h1>
           <p className="text-[#a1a1aa] text-sm mt-1 font-inter">
-            Define the progression tiers for learners on AI-BBL
+            Define the progression tiers for learners on AI-BBI
           </p>
         </div>
         <button id="create-level-btn" onClick={openCreate} className="adm-btn-primary">
