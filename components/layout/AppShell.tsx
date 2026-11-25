@@ -10,7 +10,9 @@ import { Badge } from "@/components/ui/Badge";
 import { IconButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { LogOut, Menu, type IconComponent } from "@/components/ui/icons";
+import { ArrowLeftRight } from "@/components/ui/icons-extra";
 import { Logo } from "@/components/ui/Logo";
+import { isStaff, rolesOf, ROLES, staffHomeFor } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 export interface NavItem {
@@ -37,13 +39,18 @@ interface AppShellProps {
   children: ReactNode;
 }
 
+interface SwitchLink {
+  href: string;
+  label: string;
+}
+
 function isActive(pathname: string, item: NavItem) {
   if (item.exact) return pathname === item.href;
   return [item.href, ...(item.matches ?? [])].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
 /**
- * Shared layout for the student portal and the admin panel.
+ * Shared layout for the learner area and the staff area.
  * Sidebar on large screens, top bar with a slide-out menu on smaller ones.
  */
 export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, fullBleedPaths = [], children }: AppShellProps) {
@@ -52,12 +59,10 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
   const { data: session, status } = useSession();
   const signingOut = useRef(false);
 
-  // The menu remembers which page it was opened on, so it closes itself after navigating.
   const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
   const menuOpen = menuOpenOn === pathname;
 
-  // When the session ends (for example the backend token expired), go to sign-in
-  // and come back here afterwards.
+  // When the session ends, go to sign-in and come back here afterwards
   useEffect(() => {
     if (status === "unauthenticated" && !signingOut.current) {
       router.replace(`/signin?expired=1&callbackUrl=${encodeURIComponent(pathname)}`);
@@ -68,6 +73,17 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
     signingOut.current = true;
     signOut({ callbackUrl: "/signin" });
   }, []);
+
+  // Staff who are also learners can move between the two areas
+  const roles = rolesOf(session);
+  const inStaffArea = pathname.startsWith("/admin");
+  const switchLink: SwitchLink | null = inStaffArea
+    ? roles.includes(ROLES.STUDENT)
+      ? { href: "/dashboard", label: "Switch to learner view" }
+      : null
+    : isStaff(roles)
+      ? { href: staffHomeFor(roles), label: "Switch to staff area" }
+      : null;
 
   const name = session?.user?.name ?? null;
   const email = session?.user?.email ?? null;
@@ -90,7 +106,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="scroll-area min-h-0 flex-1">
           <SidebarNav nav={nav} pathname={pathname} />
         </div>
-        <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
+        <SidebarAccount name={name} email={email} switchLink={switchLink} onSignOut={handleSignOut} />
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
@@ -128,7 +144,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="flex min-h-full flex-col">
           <SidebarNav nav={nav} pathname={pathname} />
           <div className="mt-auto">
-            <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
+            <SidebarAccount name={name} email={email} switchLink={switchLink} onSignOut={handleSignOut} />
           </div>
         </div>
       </Dialog>
@@ -164,7 +180,17 @@ function SidebarNav({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
   );
 }
 
-function SidebarAccount({ name, email, onSignOut }: { name: string | null; email: string | null; onSignOut: () => void }) {
+function SidebarAccount({
+  name,
+  email,
+  switchLink,
+  onSignOut,
+}: {
+  name: string | null;
+  email: string | null;
+  switchLink: SwitchLink | null;
+  onSignOut: () => void;
+}) {
   return (
     <div className="border-t border-border p-3">
       <div className="flex items-center gap-3 px-2 py-2">
@@ -174,6 +200,15 @@ function SidebarAccount({ name, email, onSignOut }: { name: string | null; email
           {email && <p className="truncate text-xs text-muted-foreground">{email}</p>}
         </div>
       </div>
+      {switchLink && (
+        <Link
+          href={switchLink.href}
+          className="mt-1 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <ArrowLeftRight className="size-[18px]" />
+          {switchLink.label}
+        </Link>
+      )}
       <button
         type="button"
         onClick={onSignOut}

@@ -1,8 +1,23 @@
+import type { PersonRef } from "./cohorts";
 import { jsonBody, request, uploadWithProgress } from "./http";
+import type { ProgrammeLevel } from "./programmes";
 import type { Skill } from "./skills";
+
+export { setCourseInstructors, setCoursePlacement } from "./course-placement";
+
+/** What the signed-in staff member may do with a course */
+export type CourseAccess = "admin" | "coordinator" | "instructor";
+
+export interface CourseProgrammeRef {
+  _id: string;
+  title: string;
+  slug: string;
+  levels?: ProgrammeLevel[];
+}
 
 export interface Course {
   _id: string;
+  /** Difficulty (Beginner, Intermediate, Advanced) */
   levelId: { _id: string; name: string } | string;
   title: string;
   description?: string;
@@ -12,6 +27,11 @@ export interface Course {
   isPublished: boolean;
   requiredSkills?: (Skill | string)[];
   grantedSkills?: (Skill | string)[];
+  programmeId?: CourseProgrammeRef | string | null;
+  programmeLevelId?: string | null;
+  instructors?: (PersonRef | string)[];
+  /** Only on single-course responses to staff */
+  viewerAccess?: CourseAccess;
   createdAt: string;
   updatedAt: string;
 }
@@ -25,13 +45,39 @@ export interface CreateCoursePayload {
   price?: number;
   requiredSkills?: string[];
   grantedSkills?: string[];
+  programmeId?: string;
+  programmeLevelId?: string;
 }
 
-export type UpdateCoursePayload = Partial<CreateCoursePayload & { isPublished: boolean }>;
+export interface UpdateCoursePayload {
+  levelId?: string;
+  title?: string;
+  description?: string;
+  thumbnail?: string;
+  order?: number;
+  price?: number;
+  isPublished?: boolean;
+  requiredSkills?: string[];
+  grantedSkills?: string[];
+}
 
 export interface ReorderItem {
   id: string;
   order: number;
+}
+
+export function courseProgramme(course: Pick<Course, "programmeId">): CourseProgrammeRef | null {
+  return typeof course.programmeId === "object" && course.programmeId ? course.programmeId : null;
+}
+
+export function courseProgrammeLevelName(course: Pick<Course, "programmeId" | "programmeLevelId">): string | null {
+  const programme = courseProgramme(course);
+  if (!programme || !course.programmeLevelId) return null;
+  return programme.levels?.find((level) => level._id === course.programmeLevelId)?.name ?? null;
+}
+
+export function difficultyName(course: Pick<Course, "levelId">): string | null {
+  return typeof course.levelId === "object" && course.levelId ? course.levelId.name : null;
 }
 
 export function getCourses(levelId?: string): Promise<Course[]> {

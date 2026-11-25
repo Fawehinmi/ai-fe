@@ -1,43 +1,60 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { hasRole, isStaff, rolesOf, ROLES, staffHomeFor, type Role } from "@/lib/roles";
 import { homePathFor } from "@/lib/routes";
 
-const SIGNED_IN_ONLY = ["/dashboard", "/courses", "/learn", "/payments", "/profile", "/onboarding", "/welcome"];
+const PROTECTED = ["/dashboard", "/courses", "/learn", "/payments", "/profile", "/onboarding", "/welcome", "/admin"];
 const AUTH_PAGES = ["/signin", "/signup"];
 
-function startsWithAny(pathname: string, prefixes: string[]) {
-  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+/** Who can open which part of the staff area. The first matching prefix wins. */
+const STAFF_RULES: { prefix: string; roles: Role[] }[] = [
+  { prefix: "/admin/users", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/settings", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/payments", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/levels", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/skills", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/programmes", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin/cohorts", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin", roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
+];
+
+function under(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
 export default auth((req) => {
   const { pathname, search } = req.nextUrl;
   const session = req.auth;
-  const isAdminRoute = startsWithAny(pathname, ["/admin"]);
 
-  // Signed out: protected pages send you to sign in, then back to where you were.
+  // Signed-in people don't need the sign-in pages
+  if (AUTH_PAGES.some((page) => under(pathname, page))) {
+    return session ? NextResponse.redirect(new URL(homePathFor(session), req.nextUrl)) : NextResponse.next();
+  }
+
+  if (!PROTECTED.some((prefix) => under(pathname, prefix))) return NextResponse.next();
+
   if (!session) {
-    if (isAdminRoute || startsWithAny(pathname, SIGNED_IN_ONLY)) {
-      const signInUrl = new URL("/signin", req.nextUrl);
-      signInUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
-      return NextResponse.redirect(signInUrl);
+    const url = new URL("/signin", req.nextUrl);
+    url.searchParams.set("callbackUrl", pathname + search);
+    return NextResponse.redirect(url);
+  }
+
+  if (under(pathname, "/admin")) {
+    const roles = rolesOf(session);
+    if (!isStaff(roles)) return NextResponse.redirect(new URL(homePathFor(session), req.nextUrl));
+
+    // The overview is for admins; other staff start on their own page
+    if (pathname === "/admin" && !hasRole(roles, ROLES.ADMIN)) {
+      return NextResponse.redirect(new URL(staffHomeFor(roles), req.nextUrl));
     }
-    return NextResponse.next();
+    const rule = STAFF_RULES.find((entry) => under(pathname, entry.prefix));
+    if (rule && !hasRole(roles, ...rule.roles)) {
+      return NextResponse.redirect(new URL(staffHomeFor(roles), req.nextUrl));
+    }
   }
-
-  // Signed in: skip the sign-in pages.
-  if (startsWithAny(pathname, AUTH_PAGES)) {
-    return NextResponse.redirect(new URL(homePathFor(session), req.nextUrl));
-  }
-
-  // Admin area is for admins only.
-  if (isAdminRoute && session.role !== "ADMIN") {
-    return NextResponse.redirect(new URL(homePathFor(session), req.nextUrl));
-  }
-
   return NextResponse.next();
 });
 
 export const config = {
-  // Everything except API routes, Next.js internals and static files.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)"],
 };

@@ -1,7 +1,8 @@
-# AI-BBI - Phase 0, frontend script 2 of 2: clear error messages, pending payments
+# AI-BBI - Phase 1, frontend script 3b: course builder
 $ErrorActionPreference = "Stop"
 $root = (Get-Location).Path
 if (-not (Test-Path -LiteralPath (Join-Path $root "app")) -or -not (Test-Path -LiteralPath (Join-Path $root "package.json"))) { throw "Run this from your FRONTEND project root (the folder with the app folder and package.json)." }
+if (-not (Test-Path -LiteralPath (Join-Path $root "components/ui/SelectInput.tsx"))) { throw "Run the earlier Phase 1 frontend scripts first." }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 function Write-ProjectFile([string]$RelativePath, [string]$Content) {
   $full = [System.IO.Path]::Combine($root, $RelativePath)
@@ -9,1329 +10,921 @@ function Write-ProjectFile([string]$RelativePath, [string]$Content) {
   [System.IO.File]::WriteAllText($full, ($Content -replace "`r`n", "`n") + "`n", $utf8)
   Write-Host "  wrote $RelativePath"
 }
-Write-Host "Phase 0 frontend 2: clear error messages, pending payments"
+Write-Host "Phase 1 frontend 3b: course builder"
 
-Write-ProjectFile "lib/api/http.ts" @'
-/**
- * Shared helpers for calling the app's own /api routes from the browser.
- * - Errors carry the server's own message, so error modals say what actually went wrong.
- * - A 401 means the session ended: the user goes to sign-in and comes back afterwards.
- */
-export class ApiError extends Error {
-  readonly status: number;
-  readonly details?: unknown;
-
-  constructor(message: string, status: number, details?: unknown) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.details = details;
-  }
-}
-
-const NETWORK_MESSAGE = "Couldn't reach the server. Check your connection and try again.";
-const SESSION_MESSAGE = "Your session has ended. Sign in again.";
-const SERVER_MESSAGE = "The server couldn't complete this. Try again in a minute.";
-const GENERIC_MESSAGES = new Set(["Bad Request", "Unauthorized", "Forbidden", "Forbidden resource", "Not Found", "Internal Server Error"]);
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** Picks the most useful message from an error response. */
-export function errorMessageFor(status: number, body: unknown, fallback: string): string {
-  if (status >= 500 && status !== 503) return SERVER_MESSAGE;
-  if (body && typeof body === "object") {
-    const record = body as Record<string, unknown>;
-    const message = record.message ?? record.error;
-    if (Array.isArray(message)) {
-      const parts = message.filter((part): part is string => typeof part === "string").map(capitalize);
-      if (parts.length) return parts.join(". ");
-    }
-    if (typeof message === "string" && message.trim() && !GENERIC_MESSAGES.has(message)) {
-      return capitalize(message);
-    }
-  }
-  return fallback;
-}
-
-/** Sends the user to sign-in and brings them back to this page afterwards. */
-export function redirectToSignIn(): void {
-  if (typeof window === "undefined") return;
-  if (window.location.pathname.startsWith("/signin")) return;
-  const back = window.location.pathname + window.location.search;
-  window.location.href = `/signin?expired=1&callbackUrl=${encodeURIComponent(back)}`;
-}
-
-/** fetch() for our API routes: parses JSON and throws ApiError with a readable message. */
-export async function request<T>(url: string, init?: RequestInit, fallback = "That didn't work. Try again."): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(url, init);
-  } catch {
-    throw new ApiError(NETWORK_MESSAGE, 0);
-  }
-
-  if (res.status === 401) {
-    redirectToSignIn();
-    throw new ApiError(SESSION_MESSAGE, 401);
-  }
-
-  const text = await res.text();
-  let body: unknown = null;
-  if (text) {
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = text;
-    }
-  }
-
-  if (!res.ok) {
-    throw new ApiError(errorMessageFor(res.status, body, fallback), res.status, body);
-  }
-  return body as T;
-}
-
-/** Like request(), but returns null when the thing doesn't exist (404). */
-export async function requestOrNull<T>(url: string, init?: RequestInit, fallback?: string): Promise<T | null> {
-  try {
-    return await request<T>(url, init, fallback);
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
-  }
-}
-
-/** Request options for sending JSON. */
-export function jsonBody(body: unknown, method: "POST" | "PATCH" | "PUT" | "DELETE" = "POST"): RequestInit {
-  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-}
-
-/** File upload with progress, using the same error handling as request(). */
-export function uploadWithProgress<T>(
-  url: string,
-  formData: FormData,
-  onProgress?: (percent: number) => void,
-  fallback = "The upload didn't finish."
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100));
-    };
-
-    xhr.onload = () => {
-      let body: unknown = null;
-      try {
-        body = xhr.responseText ? JSON.parse(xhr.responseText) : null;
-      } catch {
-        body = null;
-      }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(body as T);
-        return;
-      }
-      if (xhr.status === 401) {
-        redirectToSignIn();
-        reject(new ApiError(SESSION_MESSAGE, 401));
-        return;
-      }
-      if (xhr.status === 413) {
-        reject(new ApiError("This file is too large to upload.", 413));
-        return;
-      }
-      reject(new ApiError(errorMessageFor(xhr.status, body, fallback), xhr.status, body));
-    };
-
-    xhr.onerror = () => reject(new ApiError(NETWORK_MESSAGE, 0));
-    xhr.send(formData);
-  });
-}
-'@
-
-Write-ProjectFile "lib/api/assessments.ts" @'
-import { jsonBody, request, requestOrNull } from "./http";
-
-export type AssessmentType = "quiz" | "assignment";
-
-export interface Assessment {
-  _id: string;
-  lessonId: string;
-  courseId: string;
-  type: AssessmentType;
-  title: string;
-  instructions?: string;
-  questions: any[];
-  passMark: number;
-  isRequired: boolean;
-  dueInDays?: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateAssessmentPayload {
-  courseId: string;
-  type: AssessmentType;
-  title: string;
-  instructions?: string;
-  passMark?: number;
-  isRequired?: boolean;
-  dueInDays?: number;
-}
-
-export interface UpdateAssessmentPayload {
-  type?: AssessmentType;
-  title?: string;
-  instructions?: string;
-  passMark?: number;
-  isRequired?: boolean;
-  dueInDays?: number;
-}
-
-export function getAssessment(lessonId: string): Promise<Assessment | null> {
-  return requestOrNull<Assessment>(`/api/admin/lessons/${lessonId}/assessment`, undefined, "The quiz couldn't be loaded.");
-}
-
-export function createAssessment(lessonId: string, payload: CreateAssessmentPayload): Promise<Assessment> {
-  return request<Assessment>(`/api/admin/lessons/${lessonId}/assessment`, jsonBody(payload), "The quiz wasn't added.");
-}
-
-export function updateAssessment(assessmentId: string, payload: UpdateAssessmentPayload): Promise<Assessment> {
-  return request<Assessment>(`/api/admin/assessments/${assessmentId}`, jsonBody(payload, "PATCH"), "The quiz settings weren't saved.");
-}
-
-export async function deleteAssessment(assessmentId: string): Promise<void> {
-  await request<void>(`/api/admin/assessments/${assessmentId}`, { method: "DELETE" }, "The quiz wasn't deleted.");
-}
-
-export function addQuestionsToAssessment(assessmentId: string, questionIds: string[]): Promise<Assessment> {
-  return request<Assessment>(`/api/admin/assessments/${assessmentId}/questions/add`, jsonBody({ questionIds }), "The questions weren't added.");
-}
-
-export function removeQuestionFromAssessment(assessmentId: string, questionId: string): Promise<Assessment> {
-  return request<Assessment>(
-    `/api/admin/assessments/${assessmentId}/questions/${questionId}`,
-    { method: "DELETE" },
-    "The question wasn't removed."
-  );
-}
-'@
-
-Write-ProjectFile "lib/api/courses.ts" @'
-import { jsonBody, request, uploadWithProgress } from "./http";
-import type { Skill } from "./skills";
-
-export interface Course {
-  _id: string;
-  levelId: { _id: string; name: string } | string;
-  title: string;
-  description?: string;
-  thumbnail?: string;
-  order: number;
-  price: number;
-  isPublished: boolean;
-  requiredSkills?: (Skill | string)[];
-  grantedSkills?: (Skill | string)[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateCoursePayload {
-  levelId: string;
-  title: string;
-  description?: string;
-  thumbnail?: string;
-  order?: number;
-  price?: number;
-  requiredSkills?: string[];
-  grantedSkills?: string[];
-}
-
-export type UpdateCoursePayload = Partial<CreateCoursePayload & { isPublished: boolean }>;
-
-export interface ReorderItem {
-  id: string;
-  order: number;
-}
-
-export function getCourses(levelId?: string): Promise<Course[]> {
-  const url = levelId ? `/api/admin/courses?levelId=${encodeURIComponent(levelId)}` : "/api/admin/courses";
-  return request<Course[]>(url, undefined, "Courses couldn't be loaded.");
-}
-
-export function getCourse(courseId: string): Promise<Course> {
-  return request<Course>(`/api/admin/courses/${courseId}`, undefined, "This course couldn't be loaded.");
-}
-
-export function createCourse(payload: CreateCoursePayload): Promise<Course> {
-  return request<Course>("/api/admin/courses", jsonBody(payload), "The course wasn't created.");
-}
-
-export function updateCourse(courseId: string, payload: UpdateCoursePayload): Promise<Course> {
-  return request<Course>(`/api/admin/courses/${courseId}`, jsonBody(payload, "PATCH"), "The course wasn't saved.");
-}
-
-export async function deleteCourse(courseId: string): Promise<void> {
-  await request<void>(`/api/admin/courses/${courseId}`, { method: "DELETE" }, "The course wasn't deleted.");
-}
-
-export function toggleCoursePublish(courseId: string): Promise<Course> {
-  return request<Course>(`/api/admin/courses/${courseId}/publish`, { method: "PATCH" }, "The course's status wasn't changed.");
-}
-
-export async function reorderCourses(items: ReorderItem[]): Promise<void> {
-  await request<void>("/api/admin/courses/reorder", jsonBody({ items }, "PATCH"), "The new order wasn't saved.");
-}
-
-export function uploadCourseThumbnail(courseId: string, file: File, onProgress?: (percent: number) => void): Promise<Course> {
-  const formData = new FormData();
-  formData.append("file", file);
-  return uploadWithProgress<Course>(`/api/admin/courses/${courseId}/thumbnail`, formData, onProgress, "The thumbnail didn't upload.");
-}
-'@
-
-Write-ProjectFile "lib/api/learner-levels.ts" @'
-import { jsonBody, request } from "./http";
-
-export interface LearnerLevel {
-  _id: string;
-  name: string;
-  description: string;
-  order: number;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateLevelPayload {
-  name: string;
-  description: string;
-  order: number;
-  isActive?: boolean;
-}
-
-export type UpdateLevelPayload = Partial<CreateLevelPayload>;
-
-export function getLevels(): Promise<LearnerLevel[]> {
-  return request<LearnerLevel[]>("/api/admin/levels", undefined, "Levels couldn't be loaded.");
-}
-
-export function getLevel(id: string): Promise<LearnerLevel> {
-  return request<LearnerLevel>(`/api/admin/levels/${id}`, undefined, "This level couldn't be loaded.");
-}
-
-export function createLevel(payload: CreateLevelPayload): Promise<LearnerLevel> {
-  return request<LearnerLevel>("/api/admin/levels", jsonBody(payload), "The level wasn't created.");
-}
-
-export function updateLevel(id: string, payload: UpdateLevelPayload): Promise<LearnerLevel> {
-  return request<LearnerLevel>(`/api/admin/levels/${id}`, jsonBody(payload, "PATCH"), "The level wasn't saved.");
-}
-
-export async function deleteLevel(id: string): Promise<void> {
-  await request<void>(`/api/admin/levels/${id}`, { method: "DELETE" }, "The level wasn't deleted.");
-}
-'@
-
-Write-ProjectFile "lib/api/lessons.ts" @'
-import { jsonBody, request, uploadWithProgress } from "./http";
-
-export type ContentType = "video" | "text" | "file";
-
-export interface Lesson {
-  _id: string;
-  sectionId: string;
-  courseId: string;
-  title: string;
-  order: number;
-  contentType: ContentType;
-  videoUrl?: string;
-  videoDuration?: number;
-  textContent?: string;
-  fileUrl?: string;
-  isFree: boolean;
-  isPublished: boolean;
-  estimatedDuration?: number;
-  assessmentId?: string;
-  /** Set when the learner isn't enrolled and the content was left out */
-  contentLocked?: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateLessonPayload {
-  title: string;
-  contentType: ContentType;
-  courseId: string;
-  order?: number;
-  estimatedDuration?: number;
-  isFree?: boolean;
-  textContent?: string;
-  videoUrl?: string;
-  fileUrl?: string;
-}
-
-export interface UpdateLessonPayload {
-  title?: string;
-  contentType?: ContentType;
-  videoUrl?: string;
-  videoDuration?: number;
-  textContent?: string;
-  fileUrl?: string;
-  isFree?: boolean;
-  isPublished?: boolean;
-  order?: number;
-  estimatedDuration?: number;
-}
-
-export interface ReorderItem {
-  id: string;
-  order: number;
-}
-
-export function getLessons(sectionId: string): Promise<Lesson[]> {
-  return request<Lesson[]>(`/api/admin/sections/${sectionId}/lessons`, undefined, "Lessons couldn't be loaded.");
-}
-
-export function getLesson(lessonId: string): Promise<Lesson> {
-  return request<Lesson>(`/api/admin/lessons/${lessonId}`, undefined, "This lesson couldn't be loaded.");
-}
-
-export function createLesson(sectionId: string, payload: CreateLessonPayload): Promise<Lesson> {
-  return request<Lesson>(`/api/admin/sections/${sectionId}/lessons`, jsonBody(payload), "The lesson wasn't created.");
-}
-
-export function updateLesson(lessonId: string, payload: UpdateLessonPayload): Promise<Lesson> {
-  return request<Lesson>(`/api/admin/lessons/${lessonId}`, jsonBody(payload, "PATCH"), "The lesson wasn't saved.");
-}
-
-export async function deleteLesson(lessonId: string): Promise<void> {
-  await request<void>(`/api/admin/lessons/${lessonId}`, { method: "DELETE" }, "The lesson wasn't deleted.");
-}
-
-export async function reorderLessons(sectionId: string, items: ReorderItem[]): Promise<void> {
-  await request<void>(`/api/admin/sections/${sectionId}/lessons/reorder`, jsonBody({ items }, "PATCH"), "The new order wasn't saved.");
-}
-
-export function uploadLessonFile(
-  lessonId: string,
-  file: File,
-  type: "video" | "file",
-  onProgress?: (percent: number) => void
-): Promise<Lesson> {
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("type", type);
-  return uploadWithProgress<Lesson>(`/api/admin/lessons/${lessonId}/upload`, formData, onProgress, "The file didn't upload.");
-}
-'@
-
-Write-ProjectFile "lib/api/payments.ts" @'
-import { request } from "./http";
-
-export type PaymentStatus = "pending" | "success" | "failed";
-
-export interface AdminPayment {
-  _id: string;
-  userId: { _id: string; email?: string; firstName?: string; lastName?: string } | string;
-  courseId: { _id: string; title?: string; thumbnail?: string } | string;
-  type: string;
-  reference: string;
-  amount: number;
-  status: PaymentStatus | string;
-  createdAt: string;
-  paidAt?: string;
-}
-
-export function getAllPayments(): Promise<AdminPayment[]> {
-  return request<AdminPayment[]>("/api/admin/payments", undefined, "Payments couldn't be loaded.");
-}
-'@
-
-Write-ProjectFile "lib/api/placement-questions.ts" @'
-import { jsonBody, request } from "./http";
-
-export type QuestionType = "multiple_choice" | "fill_in_the_gap";
-export type GradingStrategy = "exact" | "fuzzy" | "ai";
-
-export interface QuestionOption {
-  id: string;
-  text: string;
-  isCorrect: boolean;
-}
-
-export interface PlacementQuestion {
-  _id: string;
-  levelId: string;
-  questionText: string;
-  questionType: QuestionType;
-  options: QuestionOption[];
-  correctAnswer?: string;
-  gradingStrategy: GradingStrategy;
-  explanation?: string;
-  difficultyEstimate: number;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateQuestionPayload {
-  levelId: string;
-  questionText: string;
-  questionType: QuestionType;
-  options?: QuestionOption[];
-  correctAnswer?: string;
-  gradingStrategy?: GradingStrategy;
-  explanation?: string;
-  difficultyEstimate?: number;
-  isActive?: boolean;
-}
-
-export type UpdateQuestionPayload = Partial<Omit<CreateQuestionPayload, "levelId">>;
-
-export interface GenerateQuestionsPayload {
-  levelId: string;
-  count: number;
-  questionTypes: QuestionType[];
-}
-
-export function getQuestions(levelId: string): Promise<PlacementQuestion[]> {
-  return request<PlacementQuestion[]>(
-    `/api/admin/placement-questions?levelId=${encodeURIComponent(levelId)}`,
-    undefined,
-    "Questions couldn't be loaded."
-  );
-}
-
-export function createQuestion(payload: CreateQuestionPayload): Promise<PlacementQuestion> {
-  return request<PlacementQuestion>("/api/admin/placement-questions", jsonBody(payload), "The question wasn't created.");
-}
-
-export function updateQuestion(id: string, payload: UpdateQuestionPayload): Promise<PlacementQuestion> {
-  return request<PlacementQuestion>(`/api/admin/placement-questions/${id}`, jsonBody(payload, "PATCH"), "The question wasn't saved.");
-}
-
-export async function deleteQuestion(id: string): Promise<void> {
-  await request<void>(`/api/admin/placement-questions/${id}`, { method: "DELETE" }, "The question wasn't deleted.");
-}
-
-export function activateQuestion(id: string): Promise<PlacementQuestion> {
-  return request<PlacementQuestion>(`/api/admin/placement-questions/${id}/activate`, { method: "PATCH" }, "The question wasn't activated.");
-}
-
-export function generateQuestions(payload: GenerateQuestionsPayload): Promise<PlacementQuestion[]> {
-  return request<PlacementQuestion[]>("/api/admin/placement-questions/generate", jsonBody(payload), "Questions weren't generated.");
-}
-'@
-
-Write-ProjectFile "lib/api/quiz.ts" @'
-import { ApiError, jsonBody, request, requestOrNull } from "./http";
-
-export interface QuizQuestion {
-  _id: string;
-  questionText: string;
-  questionType: "multiple_choice" | "true_false" | "fill_in_the_gap";
-  options?: { id: string; text: string }[];
-}
-
-export interface QuizData {
-  _id: string;
-  lessonId: string;
-  courseId: string;
-  title: string;
-  instructions?: string;
-  passMark: number;
-  isRequired: boolean;
-  questions: QuizQuestion[];
-}
-
-export interface QuizAnswerPayload {
-  answers: { questionId: string; answer: string }[];
-}
-
-export interface QuizAttemptResult {
-  attemptId: string;
-  score: number;
-  total: number;
-  percentage: number;
-  passed: boolean;
-  passMark: number;
-  answers: {
-    questionId: string;
-    correct: boolean;
-    yourAnswer: string;
-    correctAnswer: string;
-    explanation?: string;
-  }[];
-}
-
-export interface QuizAttempt {
-  _id: string;
-  assessmentId: string;
-  userId: string;
-  score: number;
-  total: number;
-  percentage: number;
-  passed: boolean;
-  submittedAt: string;
-}
-
-export function getStudentQuiz(assessmentId: string): Promise<QuizData | null> {
-  return requestOrNull<QuizData>(`/api/student/quizzes/${assessmentId}`, undefined, "The quiz couldn't be loaded.");
-}
-
-export function submitQuiz(assessmentId: string, payload: QuizAnswerPayload): Promise<QuizAttemptResult> {
-  return request<QuizAttemptResult>(`/api/student/quizzes/${assessmentId}/submit`, jsonBody(payload), "Your answers weren't submitted.");
-}
-
-/** Past attempts. An empty list if they can't be loaded, so the quiz still opens. */
-export async function getQuizAttempts(assessmentId: string): Promise<QuizAttempt[]> {
-  try {
-    return (await request<QuizAttempt[]>(`/api/student/quizzes/${assessmentId}/attempts`)) ?? [];
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) throw error;
-    return [];
-  }
-}
-'@
-
-Write-ProjectFile "lib/api/referral.ts" @'
-import { request } from "./http";
-
-export interface Reward {
-  _id: string;
-  userId: string;
-  type: "referral" | "daily_login";
-  amount: number;
-  description: string;
-  referredUserId?: { _id: string; firstName?: string; lastName?: string; email: string } | string;
-  status: "pending" | "credited";
-  createdAt: string;
-}
-
-export interface RewardSummary {
-  totalEarned: number;
-  rewardCount: number;
-  rewards: Reward[];
-}
-
-export interface MyProfile {
-  referralCode: string | null;
-  referralLink: string | null;
-  user: {
-    email: string;
-    firstName?: string;
-    lastName?: string;
-    role: string;
-    streakCount?: number;
-    longestStreak?: number;
-    lastStreakDate?: string | null;
-  };
-  rewardSummary: RewardSummary;
-}
-
-export function getMyRewards(): Promise<RewardSummary> {
-  return request<RewardSummary>("/api/student/rewards", undefined, "Rewards couldn't be loaded.");
-}
-
-export function getMyProfile(): Promise<MyProfile> {
-  return request<MyProfile>("/api/student/profile", undefined, "Your profile couldn't be loaded.");
-}
-'@
-
-Write-ProjectFile "lib/api/sections.ts" @'
-import { jsonBody, request } from "./http";
-
-export interface Section {
-  _id: string;
-  courseId: string;
-  title: string;
-  description?: string;
-  order: number;
-  isPublished: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateSectionPayload {
-  title: string;
-  description?: string;
-  order?: number;
-}
-
-export type UpdateSectionPayload = Partial<CreateSectionPayload & { isPublished: boolean }>;
-
-export interface ReorderItem {
-  id: string;
-  order: number;
-}
-
-export function getSections(courseId: string): Promise<Section[]> {
-  return request<Section[]>(`/api/admin/courses/${courseId}/sections`, undefined, "Sections couldn't be loaded.");
-}
-
-export function createSection(courseId: string, payload: CreateSectionPayload): Promise<Section> {
-  return request<Section>(`/api/admin/courses/${courseId}/sections`, jsonBody(payload), "The section wasn't added.");
-}
-
-export function updateSection(sectionId: string, payload: UpdateSectionPayload): Promise<Section> {
-  return request<Section>(`/api/admin/sections/${sectionId}`, jsonBody(payload, "PATCH"), "The section wasn't saved.");
-}
-
-export async function deleteSection(sectionId: string): Promise<void> {
-  await request<void>(`/api/admin/sections/${sectionId}`, { method: "DELETE" }, "The section wasn't deleted.");
-}
-
-export async function reorderSections(courseId: string, items: ReorderItem[]): Promise<void> {
-  await request<void>(`/api/admin/courses/${courseId}/sections/reorder`, jsonBody({ items }, "PATCH"), "The new order wasn't saved.");
-}
-'@
-
-Write-ProjectFile "lib/api/skills.ts" @'
-import { jsonBody, request } from "./http";
-
-export interface Skill {
-  _id: string;
-  name: string;
-  category: string;
-  description?: string;
-  impliesSkills?: (Skill | string)[];
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface CreateSkillPayload {
-  name: string;
-  category: string;
-  description?: string;
-}
-
-export type UpdateSkillPayload = Partial<CreateSkillPayload>;
-
-export interface SkillRelationshipsData {
-  skill: Skill;
-  availableSkills: Skill[];
-}
-
-export function getSkills(): Promise<Skill[]> {
-  return request<Skill[]>("/api/admin/skills", undefined, "Skills couldn't be loaded.");
-}
-
-export function getSkill(skillId: string): Promise<Skill> {
-  return request<Skill>(`/api/admin/skills/${skillId}`, undefined, "This skill couldn't be loaded.");
-}
-
-export function createSkill(payload: CreateSkillPayload): Promise<Skill> {
-  return request<Skill>("/api/admin/skills", jsonBody(payload), "The skill wasn't created.");
-}
-
-export function updateSkill(skillId: string, payload: UpdateSkillPayload): Promise<Skill> {
-  return request<Skill>(`/api/admin/skills/${skillId}`, jsonBody(payload, "PATCH"), "The skill wasn't saved.");
-}
-
-export function getSkillRelationships(skillId: string): Promise<SkillRelationshipsData> {
-  return request<SkillRelationshipsData>(`/api/admin/skills/${skillId}/relationships`, undefined, "This skill's relationships couldn't be loaded.");
-}
-
-export function updateSkillRelationships(skillId: string, impliesSkills: string[]): Promise<Skill> {
-  return request<Skill>(`/api/admin/skills/${skillId}/relationships`, jsonBody({ impliesSkills }, "PUT"), "The relationships weren't saved.");
-}
-
-export async function deleteSkill(skillId: string): Promise<void> {
-  await request<void>(`/api/admin/skills/${skillId}`, { method: "DELETE" }, "The skill wasn't deleted.");
-}
-'@
-
-Write-ProjectFile "lib/api/streak.ts" @'
-import { request } from "./http";
-
-export interface StreakData {
-  streakCount: number;
-  longestStreak: number;
-  lastStreakDate: string | null;
-  streakHistory: string[];
-  isNewStreakToday?: boolean;
-}
-
-/** Current streak for the signed-in learner. */
-export function getDailyStreak(): Promise<StreakData> {
-  return request<StreakData>("/api/student/streak", undefined, "Your streak couldn't be loaded.");
-}
-
-/** Records today's visit and returns the updated streak. */
-export function recordDailyStreak(): Promise<StreakData> {
-  return request<StreakData>("/api/student/streak", { method: "POST" }, "Your streak couldn't be updated.");
-}
-'@
-
-Write-ProjectFile "lib/api/student.ts" @'
-import { jsonBody, request, requestOrNull } from "./http";
-
-export interface Skill {
-  _id: string;
-  name: string;
-  category: string;
-  description?: string;
-}
-
-export interface Course {
-  _id: string;
-  levelId: { _id: string; name: string } | string;
-  title: string;
-  description?: string;
-  thumbnail?: string;
-  order: number;
-  price: number;
-  isPublished: boolean;
-  requiredSkills?: Skill[];
-  grantedSkills?: Skill[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CourseWithLockStatus {
-  course: Course;
-  locked: boolean;
-  missingSkills: Skill[];
-}
-
-export interface RecommendedCourse {
-  course: {
-    _id: string;
-    title: string;
-    description?: string;
-    thumbnail?: string;
-    levelId: any;
-  };
-  unlocksSkills: Skill[];
-  remainingAfter: Skill[];
-}
-
-export interface PrerequisiteChainResult {
-  targetCourse: { _id: string; title: string };
-  chain: RecommendedCourse[];
-  alreadyEligible: boolean;
-}
-
-export interface EnrollmentEligibility {
-  allowed: boolean;
-  missingSkills: Skill[];
-}
-
-export interface SkillPlacementQuestion {
-  _id: string;
-  questionText: string;
-  questionType: "multiple_choice" | "fill_in_the_gap";
-  options?: { id: string; text: string }[];
-  difficultyEstimate: number;
-}
-
-export interface SkillPlacementSet {
-  skillId: string;
-  questions: SkillPlacementQuestion[];
-}
-
-export interface SkillPlacementVerdict {
-  skillId: string;
-  skillName: string;
-  score: number;
-  total: number;
-  percentage: number;
-  passed: boolean;
-}
-
-export interface SkillPlacementResult {
-  verdicts: SkillPlacementVerdict[];
-  masteredSkillIds: string[];
-  failedSkillIds: string[];
-}
-
-export interface Enrollment {
-  _id: string;
-  userId: string;
-  courseId: Course | string;
-  completedLessons: string[];
-  status: "ACTIVE" | "COMPLETED";
-  enrolledAt: string;
-  progressPercentage: number;
-}
-
-export interface Payment {
-  _id: string;
-  userId: string;
-  courseId: { _id: string; title: string; thumbnail?: string } | string;
-  type: "course";
-  reference: string;
-  amount: number;
-  status: "success" | "failed" | "pending";
-  createdAt: string;
-}
-
-// ---------------------------------------------------------------- Skills and catalog
-
-export function getStudentSkills(): Promise<Skill[]> {
-  return request<Skill[]>("/api/student/skills", undefined, "Skills couldn't be loaded.");
-}
-
-export async function getStudentCourses(levelId?: string): Promise<Course[]> {
-  const url = levelId ? `/api/student/courses?levelId=${encodeURIComponent(levelId)}` : "/api/student/courses";
-  const data = await request<(Course | CourseWithLockStatus)[]>(url, undefined, "Courses couldn't be loaded.");
-  return (data ?? []).map((item) => ("course" in item ? item.course : item));
-}
-
-export async function getStudentCoursesWithLockStatus(): Promise<CourseWithLockStatus[]> {
-  const data = await request<(Course | CourseWithLockStatus)[]>("/api/student/courses", undefined, "Courses couldn't be loaded.");
-  return (data ?? []).map((item) => ("course" in item ? item : { course: item, locked: false, missingSkills: [] }));
-}
-
-export function getStudentCourse(courseId: string): Promise<Course> {
-  return request<Course>(`/api/student/courses/${courseId}`, undefined, "This course couldn't be loaded.");
-}
-
-export function getCoursePrerequisites(courseId: string): Promise<PrerequisiteChainResult> {
-  return request<PrerequisiteChainResult>(`/api/student/courses/${courseId}/prerequisites`, undefined, "The unlock path couldn't be loaded.");
-}
-
-export function getCourseEligibility(courseId: string): Promise<EnrollmentEligibility> {
-  return request<EnrollmentEligibility>(`/api/student/courses/${courseId}/eligibility`, undefined, "Eligibility couldn't be checked.");
-}
-
-export function getStudentLevels(): Promise<any[]> {
-  return request<any[]>("/api/student/levels", undefined, "Levels couldn't be loaded.");
-}
-
-// ---------------------------------------------------------------- Skill check
-
-export function getSkillPlacementQuiz(skillIds: string[]): Promise<SkillPlacementSet[]> {
-  return request<SkillPlacementSet[]>(
-    `/api/onboarding/test/skills?skillIds=${encodeURIComponent(skillIds.join(","))}`,
-    undefined,
-    "The skill check couldn't be loaded."
-  );
-}
-
-export function submitSkillPlacement(payload: {
-  results: { skillId: string; answers: { questionId: string; answer: string }[] }[];
-}): Promise<SkillPlacementResult> {
-  return request<SkillPlacementResult>("/api/onboarding/test/skills/evaluate", jsonBody(payload), "Your answers weren't submitted.");
-}
-
-// ---------------------------------------------------------------- Enrolling and paying
-
-export function enrollInCourse(courseId: string): Promise<Enrollment> {
-  return request<Enrollment>(`/api/student/enrollments/${courseId}`, { method: "POST" }, "You weren't enrolled.");
-}
-
-/** Starts a Paystack checkout. The return address is set on the server. */
-export function initializePayment(courseId: string, callbackUrl?: string): Promise<{ authorization_url: string; reference: string }> {
-  return request<{ authorization_url: string; reference: string }>(
-    `/api/student/enrollments/${courseId}/initialize`,
-    jsonBody({ callbackUrl }),
-    "The payment page didn't open."
-  );
-}
-
-export function verifyEnrollment(courseId: string, reference: string): Promise<Enrollment> {
-  return request<Enrollment>(`/api/student/enrollments/${courseId}/verify`, jsonBody({ reference }), "Your payment couldn't be confirmed.");
-}
-
-export async function getMyEnrollments(): Promise<Enrollment[]> {
-  return (await request<Enrollment[]>("/api/student/enrollments", undefined, "Your courses couldn't be loaded.")) ?? [];
-}
-
-/** The enrollment for one course, or null when not enrolled. */
-export function getMyEnrollment(courseId: string): Promise<Enrollment | null> {
-  return requestOrNull<Enrollment>(`/api/student/enrollments/${courseId}`, undefined, "Your enrollment couldn't be loaded.");
-}
-
-export async function getMyPayments(): Promise<Payment[]> {
-  return (await request<Payment[]>("/api/student/payments", undefined, "Payments couldn't be loaded.")) ?? [];
-}
-
-// ---------------------------------------------------------------- Learning
-
-export function markLessonComplete(courseId: string, lessonId: string): Promise<Enrollment> {
-  return request<Enrollment>(
-    `/api/student/enrollments/${courseId}/lessons/${lessonId}/complete`,
-    { method: "POST" },
-    "Your progress wasn't saved."
-  );
-}
-
-export async function getStudentCourseSections(courseId: string): Promise<any[]> {
-  return (await request<any[]>(`/api/student/courses/${courseId}/sections`, undefined, "Sections couldn't be loaded.")) ?? [];
-}
-
-export async function getStudentSectionLessons(sectionId: string): Promise<any[]> {
-  return (await request<any[]>(`/api/student/sections/${sectionId}/lessons`, undefined, "Lessons couldn't be loaded.")) ?? [];
-}
-
-export function getStudentLesson(lessonId: string): Promise<any> {
-  return request<any>(`/api/student/lessons/${lessonId}`, undefined, "This lesson couldn't be loaded.");
-}
-'@
-
-Write-ProjectFile "app/admin/payments/page.tsx" @'
+Write-ProjectFile "app/admin/courses/[courseId]/page.tsx" @'
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { toast } from "sonner";
 import {
+  Alert,
   Badge,
+  Button,
+  ButtonLink,
   Card,
-  Chip,
+  CardHeader,
   EmptyState,
   ErrorState,
+  Field,
   Input,
   PageHeader,
   PageLoader,
-  Stat,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  type BadgeTone,
+  useErrorDialog,
 } from "@/components/ui";
-import { CheckCircle, Clock, CreditCard, Search, Wallet } from "@/components/ui/icons";
-import { getAllPayments, type AdminPayment } from "@/lib/api/payments";
-import { formatDate, formatMoney, refField } from "@/lib/utils";
+import { Dialog } from "@/components/ui/Dialog";
+import { BookOpen, ChevronLeft, Plus, Search } from "@/components/ui/icons";
+import { SelectInput } from "@/components/ui/SelectInput";
+import { TextArea } from "@/components/ui/TextArea";
+import { PeoplePicker } from "@/components/admin/PeoplePicker";
+import { personName } from "@/lib/api/cohorts";
+import {
+  courseProgramme,
+  courseProgrammeLevelName,
+  deleteCourse,
+  difficultyName,
+  getCourse,
+  setCourseInstructors,
+  setCoursePlacement,
+  toggleCoursePublish,
+  updateCourse,
+  uploadCourseThumbnail,
+  type Course,
+} from "@/lib/api/courses";
+import { deleteLesson, getLessons, reorderLessons, type Lesson } from "@/lib/api/lessons";
+import { listProgrammes, type ProgrammeListItem } from "@/lib/api/programmes";
+import { createSection, deleteSection, getSections, reorderSections, updateSection, type Section } from "@/lib/api/sections";
+import { getStudentLevels, getStudentSkills, type Skill } from "@/lib/api/student";
+import { ROLES } from "@/lib/roles";
+import { formatMoney } from "@/lib/utils";
 
-type StatusFilter = "all" | "success" | "pending" | "failed";
+type Module = Section & { lessons: Lesson[] };
 
-const filters: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "success", label: "Paid" },
-  { value: "pending", label: "Pending" },
-  { value: "failed", label: "Failed" },
-];
+const CONTENT_LABELS: Record<string, string> = { video: "Video", text: "Reading", file: "File" };
 
-const statusDisplay: Record<string, { label: string; tone: BadgeTone }> = {
-  success: { label: "Paid", tone: "success" },
-  pending: { label: "Pending", tone: "neutral" },
-  failed: { label: "Failed", tone: "danger" },
-};
-
-function learnerName(payment: AdminPayment): string {
-  const name = [refField(payment.userId, "firstName"), refField(payment.userId, "lastName")].filter(Boolean).join(" ");
-  return name || "No name";
+function idsOf(items?: ({ _id: string } | string)[]): string[] {
+  return (items ?? []).map((item) => (typeof item === "string" ? item : item._id));
 }
 
-function learnerEmail(payment: AdminPayment): string {
-  return refField(payment.userId, "email") ?? (typeof payment.userId === "string" ? payment.userId : "Unknown learner");
-}
+export default function CourseBuilderPage() {
+  const { courseId } = useParams<{ courseId: string }>();
+  const showError = useErrorDialog();
 
-export default function AdminPaymentsPage() {
-  const [payments, setPayments] = useState<AdminPayment[] | null>(null);
+  const [course, setCourse] = useState<Course | null>(null);
+  const [modules, setModules] = useState<Module[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [publishing, setPublishing] = useState(false);
+
+  const loadCourse = useCallback(async () => {
+    setCourse(await getCourse(courseId));
+  }, [courseId]);
+
+  const loadModules = useCallback(async () => {
+    const sections = [...(await getSections(courseId))].sort((a, b) => a.order - b.order);
+    const lessons = await Promise.all(sections.map((section) => getLessons(section._id)));
+    setModules(sections.map((section, index) => ({ ...section, lessons: [...lessons[index]].sort((a, b) => a.order - b.order) })));
+  }, [courseId]);
 
   const load = useCallback(async () => {
     try {
-      const data = await getAllPayments();
-      setPayments([...data].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+      await Promise.all([loadCourse(), loadModules()]);
+      setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, []);
+  }, [loadCourse, loadModules]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const visible = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return (payments ?? []).filter((payment) => {
-      if (status !== "all" && payment.status !== status) return false;
-      if (!term) return true;
-      return [learnerName(payment), learnerEmail(payment), refField(payment.courseId, "title") ?? "", payment.reference].some((value) =>
-        value.toLowerCase().includes(term)
-      );
-    });
-  }, [payments, query, status]);
-
-  const header = <PageHeader title="Payments" description="Every course purchase on the platform, including checkouts that weren't finished." />;
+  const back = (
+    <Link href="/admin/courses" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <ChevronLeft className="size-4" />
+      Courses
+    </Link>
+  );
 
   if (failed) {
     return (
       <>
-        {header}
+        {back}
         <Card>
-          <ErrorState
-            title="Payments didn't load"
-            onRetry={() => {
-              setFailed(false);
-              load();
-            }}
-          />
+          <ErrorState title="This course didn't load" onRetry={load} />
         </Card>
       </>
     );
   }
-
-  if (!payments) {
+  if (!course || !modules) {
     return (
       <>
-        {header}
+        {back}
         <PageLoader />
       </>
     );
   }
 
-  const paid = payments.filter((payment) => payment.status === "success");
-  const counts: Record<StatusFilter, number> = {
-    all: payments.length,
-    success: paid.length,
-    pending: payments.filter((payment) => payment.status === "pending").length,
-    failed: payments.filter((payment) => payment.status === "failed").length,
-  };
-  const revenue = paid.reduce((sum, payment) => sum + payment.amount, 0);
+  const access = course.viewerAccess ?? "instructor";
+  const canManage = access === "admin" || access === "coordinator";
+  const isAdmin = access === "admin";
+  const programme = courseProgramme(course);
+  const levelName = courseProgrammeLevelName(course);
 
-  return (
-    <>
-      {header}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Revenue" value={formatMoney(revenue)} icon={<Wallet />} />
-        <Stat label="Paid" value={counts.success} icon={<CheckCircle />} tone="success" />
-        <Stat label="Unfinished checkouts" value={counts.pending} icon={<Clock />} hint={`${counts.failed} failed`} />
-      </div>
-
-      {payments.length === 0 ? (
-        <Card className="mt-6">
-          <EmptyState icon={<CreditCard className="size-5" />} title="No payments yet" description="Payments appear here when learners buy a paid course." />
-        </Card>
-      ) : (
-        <>
-          <div className="mb-4 mt-8 flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="flex-1">
-              <Input
-                type="search"
-                aria-label="Search payments"
-                placeholder="Search by name, email, course or reference"
-                icon={<Search />}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {filters.map((option) => (
-                <Chip key={option.value} selected={status === option.value} count={counts[option.value]} onClick={() => setStatus(option.value)}>
-                  {option.label}
-                </Chip>
-              ))}
-            </div>
-          </div>
-
-          {visible.length === 0 ? (
-            <Card>
-              <EmptyState title="No payments match" description="Try a different search or status." />
-            </Card>
-          ) : (
-            <Table>
-              <THead>
-                <tr>
-                  <TH>Date</TH>
-                  <TH>Learner</TH>
-                  <TH>Course</TH>
-                  <TH>Reference</TH>
-                  <TH align="right">Amount</TH>
-                  <TH>Status</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {visible.map((payment) => {
-                  const display = statusDisplay[payment.status] ?? { label: payment.status, tone: "neutral" as BadgeTone };
-                  return (
-                    <TR key={payment._id}>
-                      <TD label="Date">
-                        <span className="whitespace-nowrap text-muted-foreground">{formatDate(payment.paidAt ?? payment.createdAt)}</span>
-                      </TD>
-                      <TD label="Learner">
-                        <span className="block text-foreground">{learnerName(payment)}</span>
-                        <span className="block break-all text-xs text-muted-foreground">{learnerEmail(payment)}</span>
-                      </TD>
-                      <TD label="Course">
-                        <span className="text-foreground">{refField(payment.courseId, "title") ?? "Course"}</span>
-                      </TD>
-                      <TD label="Reference">
-                        <span className="break-all font-mono text-xs text-muted-foreground">{payment.reference}</span>
-                      </TD>
-                      <TD label="Amount" align="right">
-                        <span className="font-semibold tabular-nums text-foreground">{formatMoney(payment.amount)}</span>
-                      </TD>
-                      <TD label="Status">
-                        <Badge tone={display.tone} dot>
-                          {display.label}
-                        </Badge>
-                      </TD>
-                    </TR>
-                  );
-                })}
-              </TBody>
-            </Table>
-          )}
-        </>
-      )}
-    </>
-  );
-}
-'@
-
-Write-ProjectFile "app/admin/page.tsx" @'
-"use client";
-
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { Badge, ButtonLink, Card, CardHeader, ErrorState, PageHeader, PageLoader, Stat } from "@/components/ui";
-import { BarChart, BookOpen, ChevronRight, Plus, Target, Wallet } from "@/components/ui/icons";
-import { getCourses, type Course } from "@/lib/api/courses";
-import { getLevels, type LearnerLevel } from "@/lib/api/learner-levels";
-import { getAllPayments, type AdminPayment } from "@/lib/api/payments";
-import { getSkills, type Skill } from "@/lib/api/skills";
-import { formatDate, formatMoney, plural, refField } from "@/lib/utils";
-
-interface OverviewData {
-  courses: Course[];
-  skills: Skill[];
-  levels: LearnerLevel[];
-  payments: AdminPayment[];
-}
-
-export default function AdminOverviewPage() {
-  const [data, setData] = useState<OverviewData | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  const load = useCallback(async () => {
+  async function togglePublish() {
+    if (!course) return;
+    setPublishing(true);
     try {
-      const [courses, skills, levels, payments] = await Promise.all([
-        getCourses(),
-        getSkills(),
-        getLevels(),
-        getAllPayments().catch(() => [] as AdminPayment[]),
-      ]);
-      setData({ courses, skills, levels, payments });
-    } catch {
-      setFailed(true);
+      const updated = await toggleCoursePublish(course._id);
+      setCourse(updated);
+      toast.success(updated.isPublished ? "Course published" : "Course moved back to draft");
+    } catch (error) {
+      showError({ title: "The course's status wasn't changed", error });
+    } finally {
+      setPublishing(false);
     }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  function retry() {
-    setFailed(false);
-    setData(null);
-    load();
   }
 
-  if (failed) return <ErrorState title="The overview didn't load" onRetry={retry} />;
-  if (!data) return <PageLoader />;
-
-  const published = data.courses.filter((course) => course.isPublished).length;
-  const drafts = data.courses.filter((course) => !course.isPublished);
-  const activeLevels = data.levels.filter((level) => level.isActive).length;
-  const successful = data.payments.filter((payment) => payment.status === "success");
-  const revenue = successful.reduce((sum, payment) => sum + payment.amount, 0);
-  const recentPayments = [...data.payments]
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 5);
-
   return (
     <>
+      {back}
       <PageHeader
-        title="Overview"
-        description="Your catalog and revenue at a glance."
+        title={course.title}
+        description={programme ? `${programme.title}${levelName ? `, ${levelName}` : ""}` : "Standalone course"}
         actions={
-          <ButtonLink href="/admin/courses?new=1" icon={<Plus />}>
-            New course
-          </ButtonLink>
+          <>
+            <ButtonLink href={`/courses/${course._id}`} variant="secondary">
+              View as learner
+            </ButtonLink>
+            {canManage && (
+              <Button variant={course.isPublished ? "secondary" : "primary"} loading={publishing} onClick={togglePublish}>
+                {course.isPublished ? "Unpublish" : "Publish"}
+              </Button>
+            )}
+          </>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Published courses" value={published} hint={`${data.courses.length} in total`} icon={<BookOpen />} />
-        <Stat label="Skills" value={data.skills.length} icon={<Target />} />
-        <Stat label="Active levels" value={activeLevels} hint={`${data.levels.length} in total`} icon={<BarChart />} />
-        <Stat label="Revenue" value={formatMoney(revenue)} hint={plural(successful.length, "successful payment")} icon={<Wallet />} />
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {course.isPublished ? (
+          <Badge tone="success" dot>
+            Published
+          </Badge>
+        ) : (
+          <Badge dot>Draft</Badge>
+        )}
+        <Badge>{course.price > 0 ? formatMoney(course.price) : "Free"}</Badge>
+        {difficultyName(course) && <Badge>{difficultyName(course)}</Badge>}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="Drafts"
-            description="Courses learners can't see yet."
-            action={
-              <ButtonLink href="/admin/courses" variant="ghost" size="sm">
-                All courses
-              </ButtonLink>
-            }
-          />
-          {drafts.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">Every course is published.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-border">
-              {drafts.slice(0, 5).map((course) => (
-                <li key={course._id}>
-                  <Link href={`/admin/courses/${course._id}`} className="group flex items-center justify-between gap-3 rounded-md py-3 text-sm">
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-foreground group-hover:text-primary">{course.title}</span>
-                      <span className="block truncate text-muted-foreground">{refField(course.levelId, "name") ?? "No level"}</span>
-                    </span>
-                    <ChevronRight className="text-muted-foreground" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+      {!canManage && (
+        <Alert tone="info" className="mb-6">
+          You can build this course&apos;s modules and lessons. An admin or the programme&apos;s coordinator sets the price and publishes
+          it.
+        </Alert>
+      )}
 
-        <Card>
-          <CardHeader
-            title="Recent payments"
-            action={
-              <ButtonLink href="/admin/payments" variant="ghost" size="sm">
-                All payments
-              </ButtonLink>
-            }
-          />
-          {recentPayments.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">No payments yet. They appear here when learners buy a course.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-border">
-              {recentPayments.map((payment) => (
-                <li key={payment._id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-foreground">{refField(payment.courseId, "title") ?? "Course"}</span>
-                    <span className="block truncate text-muted-foreground">{refField(payment.userId, "email") ?? "Unknown learner"}</span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="font-semibold tabular-nums text-foreground">{formatMoney(payment.amount)}</span>
-                    {payment.status === "success" ? (
-                      <span className="text-xs text-muted-foreground">{formatDate(payment.paidAt ?? payment.createdAt)}</span>
-                    ) : payment.status === "pending" ? (
-                      <Badge dot>Pending</Badge>
-                    ) : (
-                      <Badge tone="danger" dot>
-                        Failed
-                      </Badge>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <ModulesPanel courseId={course._id} modules={modules} onChange={loadModules} />
+        <div className="space-y-6">
+          <DetailsCard key={course._id} course={course} canManage={canManage} onSaved={setCourse} />
+          <PlacementCard course={course} canManage={canManage} isAdmin={isAdmin} onChanged={loadCourse} />
+          <InstructorsCard course={course} canManage={canManage} onChanged={loadCourse} />
+          {isAdmin && <DeleteCard course={course} />}
+        </div>
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------- Modules and lessons
+
+function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modules: Module[]; onChange: () => Promise<void> }) {
+  const showError = useErrorDialog();
+  const [dialog, setDialog] = useState<{ module: Section | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmLessonId, setConfirmLessonId] = useState<string | null>(null);
+
+  const nextWeek = useMemo(() => Math.max(0, ...modules.map((module) => module.weekNumber ?? 0)) + 1, [modules]);
+
+  async function run(action: () => Promise<unknown>, success: string, failure: string) {
+    setBusy(true);
+    try {
+      await action();
+      toast.success(success);
+      await onChange();
+    } catch (error) {
+      showError({ title: failure, error });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function moveModule(index: number, delta: number) {
+    const next = [...modules];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    run(
+      () => reorderSections(courseId, next.map((module, position) => ({ id: module._id, order: position + 1 }))),
+      "Order saved",
+      "The new order wasn't saved"
+    );
+  }
+
+  function moveLesson(module: Module, index: number, delta: number) {
+    const next = [...module.lessons];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    run(
+      () => reorderLessons(module._id, next.map((lesson, position) => ({ id: lesson._id, order: position + 1 }))),
+      "Order saved",
+      "The new order wasn't saved"
+    );
+  }
+
+  return (
+    <section aria-label="Modules" className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Modules</h2>
+          <p className="text-sm text-muted-foreground">Usually one module per teaching week.</p>
+        </div>
+        <Button size="sm" icon={<Plus />} onClick={() => setDialog({ module: null })}>
+          Add module
+        </Button>
+      </div>
+
+      {modules.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<BookOpen className="size-5" />}
+            title="No modules yet"
+            description="Add a module for each week, then add lessons, quizzes and files to it."
+            action={
+              <Button icon={<Plus />} onClick={() => setDialog({ module: null })}>
+                Add module
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        modules.map((module, moduleIndex) => (
+          <Card key={module._id} padding="none">
+            <div className="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {module.weekNumber ? <Badge tone="primary">Week {module.weekNumber}</Badge> : null}
+                  <h3 className="font-semibold text-foreground">{module.title}</h3>
+                </div>
+                {module.description && <p className="mt-1 text-sm text-muted-foreground">{module.description}</p>}
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-1">
+                <Button size="sm" variant="ghost" disabled={busy || moduleIndex === 0} onClick={() => moveModule(moduleIndex, -1)}>
+                  Move up
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || moduleIndex === modules.length - 1}
+                  onClick={() => moveModule(moduleIndex, 1)}
+                >
+                  Move down
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setDialog({ module })}>
+                  Edit
+                </Button>
+              </div>
+            </div>
+
+            {module.lessons.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-muted-foreground">No lessons in this module yet.</p>
+            ) : (
+              <ol className="divide-y divide-border">
+                {module.lessons.map((lesson, lessonIndex) => (
+                  <li key={lesson._id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <Link href={`/admin/lessons/${lesson._id}`} className="font-medium text-foreground hover:text-primary">
+                        {lesson.title}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{CONTENT_LABELS[lesson.contentType] ?? lesson.contentType}</span>
+                        {lesson.estimatedDuration ? <span>{lesson.estimatedDuration} min</span> : null}
+                        {lesson.isPublished ? <Badge tone="success">Published</Badge> : <Badge>Draft</Badge>}
+                        {lesson.isFree && <Badge tone="primary">Free preview</Badge>}
+                        {lesson.assessmentId && <Badge>Quiz</Badge>}
+                      </div>
+                    </div>
+                    {confirmLessonId === lesson._id ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Delete this lesson and its quiz?</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="text-danger"
+                          loading={busy}
+                          onClick={() => run(() => deleteLesson(lesson._id), "Lesson deleted", "The lesson wasn't deleted").then(() => setConfirmLessonId(null))}
+                        >
+                          Delete
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setConfirmLessonId(null)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex shrink-0 flex-wrap gap-1">
+                        <Button size="sm" variant="ghost" disabled={busy || lessonIndex === 0} onClick={() => moveLesson(module, lessonIndex, -1)}>
+                          Up
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy || lessonIndex === module.lessons.length - 1}
+                          onClick={() => moveLesson(module, lessonIndex, 1)}
+                        >
+                          Down
+                        </Button>
+                        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmLessonId(lesson._id)}>
+                          Delete
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            <div className="border-t border-border px-5 py-3">
+              <ButtonLink href={`/admin/courses/${courseId}/sections/${module._id}/lessons/new`} variant="ghost" size="sm" icon={<Plus />}>
+                Add lesson
+              </ButtonLink>
+            </div>
+          </Card>
+        ))
+      )}
+
+      {dialog && (
+        <ModuleDialog
+          courseId={courseId}
+          module={dialog.module}
+          suggestedWeek={nextWeek}
+          nextOrder={modules.length + 1}
+          onClose={() => setDialog(null)}
+          onSaved={async () => {
+            setDialog(null);
+            await onChange();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ModuleDialog({
+  courseId,
+  module,
+  suggestedWeek,
+  nextOrder,
+  onClose,
+  onSaved,
+}: {
+  courseId: string;
+  module: Section | null;
+  suggestedWeek: number;
+  nextOrder: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const showError = useErrorDialog();
+  const [title, setTitle] = useState(module?.title ?? "");
+  const [week, setWeek] = useState(module ? (module.weekNumber ? String(module.weekNumber) : "") : String(suggestedWeek));
+  const [description, setDescription] = useState(module?.description ?? "");
+  const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        description: description.trim(),
+        weekNumber: week ? Number.parseInt(week, 10) : null,
+      };
+      if (module) await updateSection(module._id, payload);
+      else await createSection(courseId, { ...payload, order: nextOrder });
+      toast.success(module ? "Module saved" : "Module added");
+      await onSaved();
+    } catch (error) {
+      showError({ title: module ? "The module wasn't saved" : "The module wasn't added", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!module) return;
+    setDeleting(true);
+    try {
+      await deleteSection(module._id);
+      toast.success("Module deleted");
+      await onSaved();
+    } catch (error) {
+      setConfirmingDelete(false);
+      showError({ title: "The module wasn't deleted", error });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={module ? "Edit module" : "Add module"}>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+          <Field label="Title" htmlFor="module-title">
+            <Input id="module-title" required placeholder="Getting started with Python" value={title} onChange={(event) => setTitle(event.target.value)} />
+          </Field>
+          <Field label="Week" htmlFor="module-week">
+            <Input id="module-week" type="number" min={1} placeholder="None" value={week} onChange={(event) => setWeek(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="What this module covers (optional)" htmlFor="module-description">
+          <TextArea id="module-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </Field>
+
+        {module && (
+          <div className="border-t border-border pt-4">
+            {confirmingDelete ? (
+              <div className="space-y-3 rounded-md bg-danger-soft p-4">
+                <p className="text-sm text-foreground">
+                  Delete this module? Its lessons, their quizzes and learners&apos; quiz attempts are deleted too.
+                </p>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+                    Delete module
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmingDelete(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                Delete module
+              </Button>
+            )}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving} disabled={!title.trim()}>
+            {module ? "Save module" : "Add module"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Course details
+
+function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage: boolean; onSaved: (course: Course) => void }) {
+  const showError = useErrorDialog();
+  const currentLevelId = typeof course.levelId === "string" ? course.levelId : (course.levelId?._id ?? "");
+  const [title, setTitle] = useState(course.title);
+  const [description, setDescription] = useState(course.description ?? "");
+  const [levelId, setLevelId] = useState(currentLevelId);
+  const [price, setPrice] = useState(String(course.price ?? 0));
+  const [required, setRequired] = useState(idsOf(course.requiredSkills));
+  const [granted, setGranted] = useState(idsOf(course.grantedSkills));
+  const [difficulties, setDifficulties] = useState<{ _id: string; name: string }[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [picking, setPicking] = useState<"required" | "granted" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+
+  useEffect(() => {
+    getStudentLevels()
+      .then(setDifficulties)
+      .catch(() => undefined);
+    getStudentSkills()
+      .then(setSkills)
+      .catch(() => undefined);
+  }, []);
+
+  const skillName = (id: string) => skills.find((skill) => skill._id === id)?.name ?? "Skill";
+  const difficultyOptions = difficulties.some((item) => item._id === currentLevelId) || !currentLevelId
+    ? difficulties
+    : [{ _id: currentLevelId, name: difficultyName(course) ?? "Current difficulty" }, ...difficulties];
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const updated = await updateCourse(course._id, {
+        title: title.trim(),
+        description: description.trim(),
+        levelId,
+        requiredSkills: required,
+        grantedSkills: granted,
+        ...(canManage ? { price: Math.max(0, Number(price) || 0) } : {}),
+      });
+      onSaved(updated);
+      toast.success("Course details saved");
+    } catch (error) {
+      showError({ title: "The course details weren't saved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploadProgress(0);
+    try {
+      const updated = await uploadCourseThumbnail(course._id, file, setUploadProgress);
+      onSaved(updated);
+      toast.success("Thumbnail uploaded");
+    } catch (error) {
+      showError({ title: "The thumbnail didn't upload", error });
+    } finally {
+      setUploadProgress(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Course details" />
+      <form onSubmit={save} className="mt-4 space-y-4">
+        <Field label="Title" htmlFor="details-title">
+          <Input id="details-title" required value={title} onChange={(event) => setTitle(event.target.value)} />
+        </Field>
+        <Field label="Description" htmlFor="details-description">
+          <TextArea id="details-description" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </Field>
+        <Field label="Difficulty" htmlFor="details-difficulty">
+          <SelectInput id="details-difficulty" value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+            {difficultyOptions.map((difficulty) => (
+              <option key={difficulty._id} value={difficulty._id}>
+                {difficulty.name}
+              </option>
+            ))}
+          </SelectInput>
+        </Field>
+        {canManage ? (
+          <Field label="Price in naira (0 for free)" htmlFor="details-price">
+            <Input id="details-price" type="number" min={0} value={price} onChange={(event) => setPrice(event.target.value)} />
+          </Field>
+        ) : (
+          <p className="text-sm text-muted-foreground">Price: {course.price > 0 ? formatMoney(course.price) : "Free"}</p>
+        )}
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Skills needed first</p>
+          <p className="text-xs text-muted-foreground">Learners need these to enrol on their own. Programme students are not blocked.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {required.length ? required.map((id) => <Badge key={id}>{skillName(id)}</Badge>) : <span className="text-sm text-muted-foreground">None</span>}
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("required")}>
+            Choose skills needed
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Skills learners gain</p>
+          <div className="flex flex-wrap gap-1.5">
+            {granted.length ? (
+              granted.map((id) => (
+                <Badge key={id} tone="success">
+                  {skillName(id)}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-sm text-muted-foreground">None</span>
+            )}
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("granted")}>
+            Choose skills gained
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Thumbnail</p>
+          {course.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={course.thumbnail} alt="" className="aspect-video w-full rounded-md border border-border object-cover" />
+          ) : (
+            <p className="text-sm text-muted-foreground">No thumbnail yet.</p>
+          )}
+          {uploadProgress !== null ? (
+            <p className="text-sm text-muted-foreground">Uploading {uploadProgress}%</p>
+          ) : (
+            <label className="inline-flex h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+              <input type="file" accept="image/*" className="sr-only" onChange={upload} />
+              {course.thumbnail ? "Replace image" : "Upload image"}
+            </label>
+          )}
+        </div>
+
+        <Button type="submit" fullWidth loading={saving} disabled={!title.trim() || !levelId}>
+          Save details
+        </Button>
+      </form>
+
+      {picking && (
+        <SkillsDialog
+          title={picking === "required" ? "Skills needed first" : "Skills learners gain"}
+          skills={skills}
+          selected={picking === "required" ? required : granted}
+          onClose={() => setPicking(null)}
+          onApply={(ids) => {
+            if (picking === "required") setRequired(ids);
+            else setGranted(ids);
+            setPicking(null);
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+function SkillsDialog({
+  title,
+  skills,
+  selected,
+  onClose,
+  onApply,
+}: {
+  title: string;
+  skills: Skill[];
+  selected: string[];
+  onClose: () => void;
+  onApply: (ids: string[]) => void;
+}) {
+  const [chosen, setChosen] = useState<string[]>(selected);
+  const [query, setQuery] = useState("");
+
+  const groups = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    const map = new Map<string, Skill[]>();
+    for (const skill of skills) {
+      if (term && !skill.name.toLowerCase().includes(term)) continue;
+      const group = skill.category || "General";
+      map.set(group, [...(map.get(group) ?? []), skill]);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [skills, query]);
+
+  function toggle(id: string) {
+    setChosen((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={title}>
+      <div className="space-y-4">
+        <Input
+          type="search"
+          aria-label="Search skills"
+          placeholder="Search skills"
+          icon={<Search />}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <div className="max-h-80 space-y-4 overflow-y-auto">
+          {groups.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No skills match.</p>}
+          {groups.map(([group, list]) => (
+            <fieldset key={group}>
+              <legend className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{group}</legend>
+              <div className="space-y-1.5">
+                {list.map((skill) => (
+                  <label
+                    key={skill._id}
+                    className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-sm hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
+                  >
+                    <input type="checkbox" className="size-4" checked={chosen.includes(skill._id)} onChange={() => toggle(skill._id)} />
+                    <span className="text-foreground">{skill.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+          <span className="text-sm text-muted-foreground">{chosen.length} selected</span>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={() => onApply(chosen)}>Apply</Button>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">Changes are saved when you press Save details.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Programme placement
+
+function PlacementCard({
+  course,
+  canManage,
+  isAdmin,
+  onChanged,
+}: {
+  course: Course;
+  canManage: boolean;
+  isAdmin: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const router = useRouter();
+  const showError = useErrorDialog();
+  const current = courseProgramme(course);
+  const [programmes, setProgrammes] = useState<ProgrammeListItem[] | null>(null);
+  const [programmeId, setProgrammeId] = useState(current?._id ?? "");
+  const [levelId, setLevelId] = useState(course.programmeLevelId ?? "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (canManage) {
+      listProgrammes()
+        .then(setProgrammes)
+        .catch(() => setProgrammes([]));
+    }
+  }, [canManage]);
+
+  const selected = programmes?.find((item) => item._id === programmeId);
+  const levels = [...(selected?.levels ?? (programmeId === current?._id ? current?.levels : []) ?? [])].sort((a, b) => a.order - b.order);
+  const changed = programmeId !== (current?._id ?? "") || levelId !== (course.programmeLevelId ?? "");
+
+  async function save() {
+    setSaving(true);
+    try {
+      await setCoursePlacement(course._id, {
+        programmeId: programmeId || null,
+        programmeLevelId: programmeId && levelId ? levelId : null,
+      });
+      toast.success(programmeId ? "Course placed in the programme" : "Course is now standalone");
+      // A coordinator who makes the course standalone no longer manages it
+      if (!isAdmin && !programmeId) router.push("/admin/courses");
+      else await onChanged();
+    } catch (error) {
+      showError({ title: "The course wasn't moved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Programme" />
+      {!canManage ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {current ? `${current.title}${courseProgrammeLevelName(course) ? `, ${courseProgrammeLevelName(course)}` : ""}` : "Standalone course"}
+        </p>
+      ) : !programmes ? (
+        <p className="mt-3 text-sm text-muted-foreground">Loading programmes</p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <Field label="Programme" htmlFor="placement-programme">
+            <SelectInput
+              id="placement-programme"
+              value={programmeId}
+              onChange={(event) => {
+                setProgrammeId(event.target.value);
+                setLevelId("");
+              }}
+            >
+              <option value="">Standalone course</option>
+              {programmes.map((programme) => (
+                <option key={programme._id} value={programme._id}>
+                  {programme.title}
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
+          {programmeId && levels.length > 0 && (
+            <Field label="Level" htmlFor="placement-level">
+              <SelectInput id="placement-level" value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+                <option value="">No level</option>
+                {levels.map((level) => (
+                  <option key={level._id} value={level._id}>
+                    {level.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+          )}
+          <Button fullWidth variant="secondary" loading={saving} disabled={!changed} onClick={save}>
+            Save placement
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Instructors
+
+function InstructorsCard({ course, canManage, onChanged }: { course: Course; canManage: boolean; onChanged: () => Promise<void> }) {
+  const [picking, setPicking] = useState(false);
+  const instructors = course.instructors ?? [];
+
+  async function save(ids: string[]) {
+    await setCourseInstructors(course._id, ids);
+    toast.success("Instructors saved");
+    setPicking(false);
+    await onChanged();
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Instructors" />
+      {instructors.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">No instructors yet.</p>
+      ) : (
+        <ul className="mt-3 space-y-1.5">
+          {instructors.map((person) => (
+            <li key={typeof person === "string" ? person : person._id} className="text-sm text-foreground">
+              {personName(person)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canManage && (
+        <Button className="mt-4" fullWidth variant="secondary" onClick={() => setPicking(true)}>
+          Choose instructors
+        </Button>
+      )}
+      {picking && (
+        <PeoplePicker
+          role={ROLES.INSTRUCTOR}
+          title="Course instructors"
+          description="Instructors can build this course's content and, later, grade its learners."
+          initialIds={idsOf(instructors as ({ _id: string } | string)[])}
+          onClose={() => setPicking(false)}
+          onSave={save}
+        />
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Delete
+
+function DeleteCard({ course }: { course: Course }) {
+  const router = useRouter();
+  const showError = useErrorDialog();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await deleteCourse(course._id);
+      toast.success("Course deleted");
+      router.push("/admin/courses");
+    } catch (error) {
+      setConfirming(false);
+      showError({ title: "The course wasn't deleted", error });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Delete course" />
+      <p className="mt-3 text-sm text-muted-foreground">
+        Deletes the course with all its modules, lessons and quizzes. Courses with enrolled learners can&apos;t be deleted; unpublish
+        them instead.
+      </p>
+      {confirming ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+            Yes, delete it
+          </Button>
+          <Button variant="ghost" onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <Button className="mt-4" variant="ghost" fullWidth onClick={() => setConfirming(true)}>
+          <span className="text-danger">Delete course</span>
+        </Button>
+      )}
+    </Card>
   );
 }
 '@
 
 Write-Host ""
-Write-Host "Phase 0 frontend done. Restart: npm run dev"
+Write-Host "Done. Phase 1 is complete. Restart with: npm run dev"

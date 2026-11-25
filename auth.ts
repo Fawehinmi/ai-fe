@@ -5,18 +5,30 @@ import Google from "next-auth/providers/google";
 
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:7000";
 
+/** How often roles and account status are re-checked with the backend */
+const ACCESS_CHECK_MS = 5 * 60 * 1000;
+
 interface BackendClaims {
   sub?: string;
   email?: string;
   role?: string;
+  roles?: string[];
   onboardingCompleted?: boolean;
   firstName?: string;
   lastName?: string;
-  /** Expiry, in seconds since 1970 */
   exp?: number;
 }
 
-/** Reads the claims inside the backend's token. The backend signs it; here we only read it. */
+interface AccessInfo {
+  roles: string[];
+  role: string;
+  isActive: boolean;
+  onboardingCompleted: boolean;
+  firstName: string;
+  lastName: string;
+  studentId: string | null;
+}
+
 function readClaims(token: string): BackendClaims {
   const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
   const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
@@ -32,6 +44,22 @@ function joinName(first?: string, last?: string): string | undefined {
 function splitName(name?: string | null): { firstName?: string; lastName?: string } {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
   return { firstName: parts[0], lastName: parts.slice(1).join(" ") || undefined };
+}
+
+/** Current roles and status. "revoked" means the account was deactivated or the token is no longer valid. */
+async function fetchAccess(accessToken: string): Promise<AccessInfo | "revoked" | null> {
+  try {
+    const res = await fetch(`${BACKEND_URL}/users/me/access`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.status === 401) return "revoked";
+    if (!res.ok) return null;
+    return (await res.json()) as AccessInfo;
+  } catch {
+    return null;
+  }
 }
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -68,6 +96,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             accessTokenExpires: claims.exp ? claims.exp * 1000 : undefined,
             newUser: data.newUser,
             role: claims.role,
+            roles: claims.roles,
             onboardingCompleted: claims.onboardingCompleted,
           };
         } catch (error) {
@@ -77,7 +106,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       },
     }),
   ],
-  // Sign-in problems come back to our own sign-in page instead of the default error page
   pages: { signIn: "/signin", error: "/signin" },
   session: { strategy: "jwt" },
   callbacks: {
@@ -91,7 +119,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            // Proves to the backend that this request comes from our own server
             "x-internal-secret": process.env.INTERNAL_API_SECRET ?? "",
           },
           body: JSON.stringify({ email: user.email, firstName, lastName, provider: account.provider }),
@@ -107,6 +134,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         user.accessTokenExpires = claims.exp ? claims.exp * 1000 : undefined;
         user.newUser = data.newUser;
         user.role = claims.role;
+        user.roles = claims.roles;
         user.onboardingCompleted = claims.onboardingCompleted;
         return true;
       } catch (error) {
@@ -121,26 +149,44 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.accessTokenExpires = user.accessTokenExpires;
         token.newUser = user.newUser;
         token.role = user.role;
+        token.roles = user.roles ?? (user.role ? [user.role] : []);
         token.onboardingCompleted = user.onboardingCompleted;
+        token.accessCheckedAt = Date.now();
       }
 
-      // The onboarding page reports completion through useSession().update()
-      if (trigger === "update" && session && typeof session === "object" && "onboardingCompleted" in session) {
-        token.onboardingCompleted = Boolean((session as { onboardingCompleted?: unknown }).onboardingCompleted);
+      if (trigger === "update" && session && typeof session === "object") {
+        const changes = session as { onboardingCompleted?: unknown; refreshAccess?: unknown };
+        if ("onboardingCompleted" in changes) token.onboardingCompleted = Boolean(changes.onboardingCompleted);
+        if (changes.refreshAccess) token.accessCheckedAt = 0;
       }
 
-      // End the session when the backend token expires, instead of showing broken pages
+      // End the session when the backend token expires
       if (typeof token.accessTokenExpires === "number" && Date.now() >= token.accessTokenExpires) {
         return null;
+      }
+
+      // Keep roles, name and status in step with the backend
+      if (token.accessToken && Date.now() - (token.accessCheckedAt ?? 0) > ACCESS_CHECK_MS) {
+        const access = await fetchAccess(token.accessToken);
+        if (access === "revoked") return null;
+        if (access) {
+          token.roles = access.roles;
+          token.role = access.role;
+          token.onboardingCompleted = access.onboardingCompleted;
+          token.studentId = access.studentId;
+          token.name = joinName(access.firstName, access.lastName) ?? token.name;
+        }
+        token.accessCheckedAt = Date.now();
       }
       return token;
     },
 
     async session({ session, token }) {
-      // The access token itself stays on the server and is never sent to the browser
       if (token.newUser !== undefined) session.newUser = token.newUser;
       if (token.role) session.role = token.role;
+      session.roles = token.roles ?? (token.role ? [token.role] : []);
       if (token.onboardingCompleted !== undefined) session.onboardingCompleted = token.onboardingCompleted;
+      session.studentId = token.studentId ?? null;
       return session;
     },
   },

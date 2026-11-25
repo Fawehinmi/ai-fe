@@ -1,627 +1,911 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { FileDrop } from "@/components/admin/FileDrop";
-import { CourseThumb } from "@/components/courses/CourseThumb";
-import {
+  Alert,
   Badge,
   Button,
   ButtonLink,
   Card,
-  Dialog,
+  CardHeader,
   EmptyState,
   ErrorState,
   Field,
-  IconButton,
   Input,
   PageHeader,
   PageLoader,
-  Select,
-  Textarea,
-  iconButtonClasses,
-  useConfirm,
   useErrorDialog,
 } from "@/components/ui";
-import { ChevronRight, FileText, GripVertical, Layers, Paperclip, Pencil, PlayCircle, Plus, Trash } from "@/components/ui/icons";
-import { getCourse, toggleCoursePublish, updateCourse, uploadCourseThumbnail, type Course } from "@/lib/api/courses";
-import { getLevels, type LearnerLevel } from "@/lib/api/learner-levels";
-import { deleteLesson, getLessons, reorderLessons, updateLesson, type Lesson } from "@/lib/api/lessons";
+import { Dialog } from "@/components/ui/Dialog";
+import { BookOpen, ChevronLeft, Plus, Search } from "@/components/ui/icons";
+import { SelectInput } from "@/components/ui/SelectInput";
+import { TextArea } from "@/components/ui/TextArea";
+import { PeoplePicker } from "@/components/admin/PeoplePicker";
+import { personName } from "@/lib/api/cohorts";
+import {
+  courseProgramme,
+  courseProgrammeLevelName,
+  deleteCourse,
+  difficultyName,
+  getCourse,
+  setCourseInstructors,
+  setCoursePlacement,
+  toggleCoursePublish,
+  updateCourse,
+  uploadCourseThumbnail,
+  type Course,
+} from "@/lib/api/courses";
+import { deleteLesson, getLessons, reorderLessons, type Lesson } from "@/lib/api/lessons";
+import { listProgrammes, type ProgrammeListItem } from "@/lib/api/programmes";
 import { createSection, deleteSection, getSections, reorderSections, updateSection, type Section } from "@/lib/api/sections";
-import { cn, plural, refField, refId } from "@/lib/utils";
+import { getStudentLevels, getStudentSkills, type Skill } from "@/lib/api/student";
+import { ROLES } from "@/lib/roles";
+import { formatMoney } from "@/lib/utils";
 
-const typeIcons = { video: PlayCircle, text: FileText, file: Paperclip };
-const typeLabels = { video: "Video", text: "Reading", file: "File" };
+type Module = Section & { lessons: Lesson[] };
+
+const CONTENT_LABELS: Record<string, string> = { video: "Video", text: "Reading", file: "File" };
+
+function idsOf(items?: ({ _id: string } | string)[]): string[] {
+  return (items ?? []).map((item) => (typeof item === "string" ? item : item._id));
+}
 
 export default function CourseBuilderPage() {
-  const { courseId } = useParams() as { courseId: string };
-  const confirm = useConfirm();
+  const { courseId } = useParams<{ courseId: string }>();
   const showError = useErrorDialog();
 
   const [course, setCourse] = useState<Course | null>(null);
-  const [levels, setLevels] = useState<LearnerLevel[]>([]);
-  const [sections, setSections] = useState<Section[]>([]);
-  const [lessonsMap, setLessonsMap] = useState<Record<string, Lesson[]>>({});
+  const [modules, setModules] = useState<Module[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [newSectionTitle, setNewSectionTitle] = useState("");
-  const [addingSection, setAddingSection] = useState(false);
 
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [details, setDetails] = useState({ title: "", description: "", levelId: "", order: "1" });
-  const [thumbFile, setThumbFile] = useState<File | null>(null);
-  const [thumbPreview, setThumbPreview] = useState("");
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [savingDetails, setSavingDetails] = useState(false);
+  const loadCourse = useCallback(async () => {
+    setCourse(await getCourse(courseId));
+  }, [courseId]);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
+  const loadModules = useCallback(async () => {
+    const sections = [...(await getSections(courseId))].sort((a, b) => a.order - b.order);
+    const lessons = await Promise.all(sections.map((section) => getLessons(section._id)));
+    setModules(sections.map((section, index) => ({ ...section, lessons: [...lessons[index]].sort((a, b) => a.order - b.order) })));
+  }, [courseId]);
 
   const load = useCallback(async () => {
     try {
-      const [courseData, sectionList, levelList] = await Promise.all([getCourse(courseId), getSections(courseId), getLevels()]);
-      const sorted = [...sectionList].sort((a, b) => a.order - b.order);
-      const lessonLists = await Promise.all(sorted.map((section) => getLessons(section._id)));
-      setCourse(courseData);
-      setLevels(levelList);
-      setSections(sorted);
-      setLessonsMap(Object.fromEntries(sorted.map((section, index) => [section._id, [...lessonLists[index]].sort((a, b) => a.order - b.order)])));
+      await Promise.all([loadCourse(), loadModules()]);
+      setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [courseId]);
+  }, [loadCourse, loadModules]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  const back = (
+    <Link href="/admin/courses" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <ChevronLeft className="size-4" />
+      Courses
+    </Link>
+  );
+
   if (failed) {
     return (
-      <Card>
-        <ErrorState
-          title="This course didn't load"
-          onRetry={() => {
-            setFailed(false);
-            load();
-          }}
-        />
-      </Card>
+      <>
+        {back}
+        <Card>
+          <ErrorState title="This course didn't load" onRetry={load} />
+        </Card>
+      </>
+    );
+  }
+  if (!course || !modules) {
+    return (
+      <>
+        {back}
+        <PageLoader />
+      </>
     );
   }
 
-  if (!course) return <PageLoader />;
-
-  const allLessons = Object.values(lessonsMap).flat();
-  const liveLessons = allLessons.filter((lesson) => lesson.isPublished).length;
-  const levelName = refField(course.levelId, "name") ?? levels.find((level) => level._id === refId(course.levelId))?.name ?? "No level";
-
-  function openDetails() {
-    if (!course) return;
-    setDetails({ title: course.title, description: course.description ?? "", levelId: refId(course.levelId), order: String(course.order) });
-    setThumbFile(null);
-    setThumbPreview(course.thumbnail ?? "");
-    setUploadProgress(null);
-    setDetailsOpen(true);
-  }
-
-  async function saveDetails(event: FormEvent) {
-    event.preventDefault();
-    if (!course) return;
-    setSavingDetails(true);
-    try {
-      if (thumbFile) {
-        setUploadProgress(0);
-        await uploadCourseThumbnail(course._id, thumbFile, setUploadProgress);
-      }
-      const updated = await updateCourse(course._id, {
-        title: details.title.trim(),
-        description: details.description.trim() || undefined,
-        levelId: details.levelId,
-        order: parseInt(details.order, 10) || course.order,
-      });
-      setCourse(updated);
-      setDetailsOpen(false);
-      toast.success("Course details saved");
-    } catch (error) {
-      showError({ title: "The course details weren't saved", error });
-    } finally {
-      setSavingDetails(false);
-      setUploadProgress(null);
-    }
-  }
+  const access = course.viewerAccess ?? "instructor";
+  const canManage = access === "admin" || access === "coordinator";
+  const isAdmin = access === "admin";
+  const programme = courseProgramme(course);
+  const levelName = courseProgrammeLevelName(course);
 
   async function togglePublish() {
     if (!course) return;
-    if (course.isPublished) {
-      const confirmed = await confirm({
-        title: `Unpublish ${course.title}?`,
-        description: "Learners won't be able to find or enroll in it until you publish it again.",
-        confirmLabel: "Unpublish",
-      });
-      if (!confirmed) return;
-    }
     setPublishing(true);
     try {
       const updated = await toggleCoursePublish(course._id);
       setCourse(updated);
-      toast.success(updated.isPublished ? "Course published" : "Course unpublished");
+      toast.success(updated.isPublished ? "Course published" : "Course moved back to draft");
     } catch (error) {
-      showError({ title: course.isPublished ? "The course wasn't unpublished" : "The course wasn't published", error });
+      showError({ title: "The course's status wasn't changed", error });
     } finally {
       setPublishing(false);
     }
   }
 
-  async function addSection(event: FormEvent) {
-    event.preventDefault();
-    const title = newSectionTitle.trim();
-    if (!title) return;
-    setAddingSection(true);
-    try {
-      const section = await createSection(courseId, { title, order: sections.length + 1 });
-      setSections((current) => [...current, section]);
-      setLessonsMap((current) => ({ ...current, [section._id]: [] }));
-      setNewSectionTitle("");
-      toast.success("Section added");
-    } catch (error) {
-      showError({ title: "The section wasn't added", error });
-    } finally {
-      setAddingSection(false);
-    }
-  }
-
-  async function renameSection(section: Section, title: string) {
-    try {
-      const updated = await updateSection(section._id, { title });
-      setSections((current) => current.map((item) => (item._id === section._id ? updated : item)));
-      toast.success("Section renamed");
-    } catch (error) {
-      showError({ title: "The section wasn't renamed", error });
-    }
-  }
-
-  async function removeSection(section: Section) {
-    const count = lessonsMap[section._id]?.length ?? 0;
-    const confirmed = await confirm({
-      title: `Delete ${section.title}?`,
-      description: count > 0 ? `Its ${plural(count, "lesson")} will be deleted too. This can't be undone.` : "This can't be undone.",
-      confirmLabel: "Delete section",
-      tone: "danger",
-    });
-    if (!confirmed) return;
-    try {
-      await deleteSection(section._id);
-      setSections((current) => current.filter((item) => item._id !== section._id));
-      setLessonsMap((current) => {
-        const next = { ...current };
-        delete next[section._id];
-        return next;
-      });
-      toast.success("Section deleted");
-    } catch (error) {
-      showError({ title: "The section wasn't deleted", error });
-    }
-  }
-
-  async function handleSectionDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const previous = sections;
-    const reordered = arrayMove(
-      sections,
-      sections.findIndex((item) => item._id === active.id),
-      sections.findIndex((item) => item._id === over.id)
-    );
-    setSections(reordered);
-    try {
-      await reorderSections(courseId, reordered.map((item, index) => ({ id: item._id, order: index + 1 })));
-    } catch (error) {
-      setSections(previous);
-      showError({ title: "The new section order wasn't saved", error });
-    }
-  }
-
-  async function renameLesson(sectionId: string, lesson: Lesson, title: string) {
-    try {
-      const updated = await updateLesson(lesson._id, { title });
-      setLessonsMap((current) => ({ ...current, [sectionId]: current[sectionId].map((item) => (item._id === updated._id ? updated : item)) }));
-      toast.success("Lesson renamed");
-    } catch (error) {
-      showError({ title: "The lesson wasn't renamed", error });
-    }
-  }
-
-  async function removeLesson(sectionId: string, lesson: Lesson) {
-    const confirmed = await confirm({
-      title: `Delete ${lesson.title}?`,
-      description: "Its content and quiz are deleted too. This can't be undone.",
-      confirmLabel: "Delete lesson",
-      tone: "danger",
-    });
-    if (!confirmed) return;
-    try {
-      await deleteLesson(lesson._id);
-      setLessonsMap((current) => ({ ...current, [sectionId]: current[sectionId].filter((item) => item._id !== lesson._id) }));
-      toast.success("Lesson deleted");
-    } catch (error) {
-      showError({ title: "The lesson wasn't deleted", error });
-    }
-  }
-
-  async function handleLessonDragEnd(sectionId: string, event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const previous = lessonsMap[sectionId] ?? [];
-    const reordered = arrayMove(
-      previous,
-      previous.findIndex((item) => item._id === active.id),
-      previous.findIndex((item) => item._id === over.id)
-    );
-    setLessonsMap((current) => ({ ...current, [sectionId]: reordered }));
-    try {
-      await reorderLessons(sectionId, reordered.map((item, index) => ({ id: item._id, order: index + 1 })));
-    } catch (error) {
-      setLessonsMap((current) => ({ ...current, [sectionId]: previous }));
-      showError({ title: "The new lesson order wasn't saved", error });
-    }
-  }
-
   return (
     <>
+      {back}
       <PageHeader
-        back={{ href: "/admin/courses", label: "Courses" }}
         title={course.title}
-        description={course.description}
-        meta={
-          <>
-            <Badge>{levelName}</Badge>
-            <Badge tone={course.isPublished ? "success" : "neutral"} dot>
-              {course.isPublished ? "Published" : "Draft"}
-            </Badge>
-            <span className="text-sm text-muted-foreground">
-              {plural(sections.length, "section")}, {liveLessons} of {plural(allLessons.length, "lesson")} live
-            </span>
-          </>
-        }
+        description={programme ? `${programme.title}${levelName ? `, ${levelName}` : ""}` : "Standalone course"}
         actions={
           <>
-            <Button variant="secondary" icon={<Pencil />} onClick={openDetails}>
-              Edit details
-            </Button>
-            <Button variant={course.isPublished ? "secondary" : "primary"} loading={publishing} onClick={togglePublish}>
-              {course.isPublished ? "Unpublish" : "Publish course"}
-            </Button>
+            <ButtonLink href={`/courses/${course._id}`} variant="secondary">
+              View as learner
+            </ButtonLink>
+            {canManage && (
+              <Button variant={course.isPublished ? "secondary" : "primary"} loading={publishing} onClick={togglePublish}>
+                {course.isPublished ? "Unpublish" : "Publish"}
+              </Button>
+            )}
           </>
         }
       />
 
-      <section aria-labelledby="curriculum-heading">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="curriculum-heading" className="text-lg font-semibold text-foreground">
-            Curriculum
-          </h2>
-          <p className="text-sm text-muted-foreground">Drag the handle to reorder sections and lessons.</p>
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {course.isPublished ? (
+          <Badge tone="success" dot>
+            Published
+          </Badge>
+        ) : (
+          <Badge dot>Draft</Badge>
+        )}
+        <Badge>{course.price > 0 ? formatMoney(course.price) : "Free"}</Badge>
+        {difficultyName(course) && <Badge>{difficultyName(course)}</Badge>}
+      </div>
+
+      {!canManage && (
+        <Alert tone="info" className="mb-6">
+          You can build this course&apos;s modules and lessons. An admin or the programme&apos;s coordinator sets the price and publishes
+          it.
+        </Alert>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <ModulesPanel courseId={course._id} modules={modules} onChange={loadModules} />
+        <div className="space-y-6">
+          <DetailsCard key={course._id} course={course} canManage={canManage} onSaved={setCourse} />
+          <PlacementCard course={course} canManage={canManage} isAdmin={isAdmin} onChanged={loadCourse} />
+          <InstructorsCard course={course} canManage={canManage} onChanged={loadCourse} />
+          {isAdmin && <DeleteCard course={course} />}
         </div>
-
-        <div className="mt-4">
-          {sections.length === 0 ? (
-            <EmptyState bordered icon={<Layers className="size-5" />} title="No sections yet" description="Add your first section below, then add lessons to it." />
-          ) : (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSectionDragEnd}>
-              <SortableContext items={sections.map((section) => section._id)} strategy={verticalListSortingStrategy}>
-                <ol className="space-y-4">
-                  {sections.map((section) => (
-                    <SortableSection
-                      key={section._id}
-                      courseId={courseId}
-                      section={section}
-                      lessons={lessonsMap[section._id] ?? []}
-                      onRename={(title) => renameSection(section, title)}
-                      onDelete={() => removeSection(section)}
-                      onRenameLesson={(lesson, title) => renameLesson(section._id, lesson, title)}
-                      onDeleteLesson={(lesson) => removeLesson(section._id, lesson)}
-                      onLessonDragEnd={(event) => handleLessonDragEnd(section._id, event)}
-                    />
-                  ))}
-                </ol>
-              </SortableContext>
-            </DndContext>
-          )}
-        </div>
-
-        <form onSubmit={addSection} className="mt-4 flex flex-col gap-3 rounded-lg border border-dashed border-border-strong p-4 sm:flex-row">
-          <div className="flex-1">
-            <Input
-              aria-label="New section title"
-              placeholder="New section title, for example Introduction"
-              value={newSectionTitle}
-              onChange={(event) => setNewSectionTitle(event.target.value)}
-            />
-          </div>
-          <Button type="submit" variant="secondary" icon={<Plus />} loading={addingSection} disabled={!newSectionTitle.trim()}>
-            Add section
-          </Button>
-        </form>
-      </section>
-
-      <Dialog
-        open={detailsOpen}
-        onClose={() => setDetailsOpen(false)}
-        dismissible={!savingDetails}
-        size="lg"
-        title="Course details"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDetailsOpen(false)} disabled={savingDetails}>
-              Cancel
-            </Button>
-            <Button type="submit" form="course-details-form" loading={savingDetails}>
-              Save changes
-            </Button>
-          </>
-        }
-      >
-        <form id="course-details-form" onSubmit={saveDetails} className="space-y-5">
-          <Field label="Thumbnail">
-            {thumbPreview && <CourseThumb src={thumbPreview} alt="Thumbnail preview" className="mb-3 aspect-video w-full rounded-md border border-border" />}
-            <FileDrop
-              accept="image/*"
-              disabled={savingDetails}
-              progress={uploadProgress}
-              selectedName={thumbFile?.name}
-              selectedSize={thumbFile?.size}
-              title={thumbPreview ? "Replace the thumbnail" : "Upload a thumbnail"}
-              hint="PNG or JPG. A 16:9 image works best."
-              onSelect={(file) => {
-                setThumbFile(file);
-                setThumbPreview(URL.createObjectURL(file));
-              }}
-            />
-          </Field>
-          <Field label="Title" htmlFor="details-title">
-            <Input
-              id="details-title"
-              required
-              value={details.title}
-              onChange={(event) => setDetails((current) => ({ ...current, title: event.target.value }))}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Level" htmlFor="details-level">
-              <Select
-                id="details-level"
-                value={details.levelId}
-                onChange={(event) => setDetails((current) => ({ ...current, levelId: event.target.value }))}
-              >
-                {levels.map((level) => (
-                  <option key={level._id} value={level._id}>
-                    {level.name}
-                    {level.isActive ? "" : " (inactive)"}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Display order" htmlFor="details-order">
-              <Input
-                id="details-order"
-                type="number"
-                min={1}
-                value={details.order}
-                onChange={(event) => setDetails((current) => ({ ...current, order: event.target.value }))}
-              />
-            </Field>
-          </div>
-          <Field label="Description" htmlFor="details-description" optional>
-            <Textarea
-              id="details-description"
-              rows={3}
-              value={details.description}
-              onChange={(event) => setDetails((current) => ({ ...current, description: event.target.value }))}
-            />
-          </Field>
-        </form>
-      </Dialog>
+      </div>
     </>
   );
 }
 
-interface SortableSectionProps {
-  courseId: string;
-  section: Section;
-  lessons: Lesson[];
-  onRename: (title: string) => void;
-  onDelete: () => void;
-  onRenameLesson: (lesson: Lesson, title: string) => void;
-  onDeleteLesson: (lesson: Lesson) => void;
-  onLessonDragEnd: (event: DragEndEvent) => void;
-}
+// ---------------------------------------------------------------- Modules and lessons
 
-function SortableSection({ courseId, section, lessons, onRename, onDelete, onRenameLesson, onDeleteLesson, onLessonDragEnd }: SortableSectionProps) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: section._id });
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
+function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modules: Module[]; onChange: () => Promise<void> }) {
+  const showError = useErrorDialog();
+  const [dialog, setDialog] = useState<{ module: Section | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmLessonId, setConfirmLessonId] = useState<string | null>(null);
 
-  return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("rounded-lg border bg-surface", isDragging ? "relative z-10 border-primary shadow-overlay" : "border-border")}
-    >
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          aria-label={`Reorder section ${section.title}`}
-          className="cursor-grab touch-none rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
-        >
-          <GripVertical />
-        </button>
-        <InlineTitle value={section.title} label={`section ${section.title}`} onSave={onRename} className="font-semibold text-foreground" />
-        <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{plural(lessons.length, "lesson")}</span>
-        <IconButton size="sm" variant="danger-ghost" label={`Delete section ${section.title}`} icon={<Trash />} onClick={onDelete} />
-      </div>
+  const nextWeek = useMemo(() => Math.max(0, ...modules.map((module) => module.weekNumber ?? 0)) + 1, [modules]);
 
-      <div className="p-3">
-        {lessons.length === 0 ? (
-          <p className="px-2 py-2 text-sm text-muted-foreground">No lessons in this section yet.</p>
-        ) : (
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onLessonDragEnd}>
-            <SortableContext items={lessons.map((lesson) => lesson._id)} strategy={verticalListSortingStrategy}>
-              <ul className="space-y-1.5">
-                {lessons.map((lesson) => (
-                  <SortableLesson
-                    key={lesson._id}
-                    lesson={lesson}
-                    onRename={(title) => onRenameLesson(lesson, title)}
-                    onDelete={() => onDeleteLesson(lesson)}
-                  />
-                ))}
-              </ul>
-            </SortableContext>
-          </DndContext>
-        )}
-        <ButtonLink href={`/admin/courses/${courseId}/sections/${section._id}/lessons/new`} variant="ghost" size="sm" icon={<Plus />} className="mt-2">
-          Add lesson
-        </ButtonLink>
-      </div>
-    </li>
-  );
-}
-
-function SortableLesson({ lesson, onRename, onDelete }: { lesson: Lesson; onRename: (title: string) => void; onDelete: () => void }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: lesson._id });
-  const Icon = typeIcons[lesson.contentType] ?? FileText;
-
-  return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn(
-        "flex items-center gap-2 rounded-md border px-2 py-1.5",
-        isDragging ? "relative z-10 border-primary bg-surface shadow-overlay" : "border-border bg-background"
-      )}
-    >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label={`Reorder lesson ${lesson.title}`}
-        className="cursor-grab touch-none rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
-      >
-        <GripVertical />
-      </button>
-      <Icon className="text-muted-foreground" />
-      <span className="sr-only">{typeLabels[lesson.contentType] ?? "Lesson"}</span>
-      <InlineTitle value={lesson.title} label={`lesson ${lesson.title}`} href={`/admin/lessons/${lesson._id}`} onSave={onRename} className="text-sm font-medium text-foreground" />
-      <div className="flex shrink-0 items-center gap-1.5">
-        {lesson.isFree && (
-          <Badge tone="success" className="hidden sm:inline-flex">
-            Free preview
-          </Badge>
-        )}
-        <Badge tone={lesson.isPublished ? "success" : "neutral"} dot>
-          {lesson.isPublished ? "Live" : "Draft"}
-        </Badge>
-      </div>
-      <Link href={`/admin/lessons/${lesson._id}`} aria-label={`Edit ${lesson.title}`} title="Edit lesson" className={iconButtonClasses({ size: "sm" })}>
-        <ChevronRight />
-      </Link>
-      <IconButton size="sm" variant="danger-ghost" label={`Delete ${lesson.title}`} icon={<Trash />} onClick={onDelete} />
-    </li>
-  );
-}
-
-interface InlineTitleProps {
-  value: string;
-  label: string;
-  href?: string;
-  onSave: (title: string) => void;
-  className?: string;
-}
-
-/** Shows a title with a rename button. Enter saves, Esc cancels. */
-function InlineTitle({ value, label, href, onSave, className }: InlineTitleProps) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-
-  function commit() {
-    const next = draft.trim();
-    setEditing(false);
-    if (next && next !== value) onSave(next);
+  async function run(action: () => Promise<unknown>, success: string, failure: string) {
+    setBusy(true);
+    try {
+      await action();
+      toast.success(success);
+      await onChange();
+    } catch (error) {
+      showError({ title: failure, error });
+    } finally {
+      setBusy(false);
+    }
   }
 
-  if (editing) {
-    return (
-      <form
-        className="flex min-w-0 flex-1 items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          commit();
-        }}
-      >
-        <div className="min-w-0 flex-1">
-          <Input
-            size="sm"
-            autoFocus
-            aria-label={`New name for ${label}`}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setEditing(false);
-              }
-            }}
-          />
-        </div>
-        <Button type="submit" size="sm">
-          Save
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-          Cancel
-        </Button>
-      </form>
+  function moveModule(index: number, delta: number) {
+    const next = [...modules];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    run(
+      () => reorderSections(courseId, next.map((module, position) => ({ id: module._id, order: position + 1 }))),
+      "Order saved",
+      "The new order wasn't saved"
+    );
+  }
+
+  function moveLesson(module: Module, index: number, delta: number) {
+    const next = [...module.lessons];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    run(
+      () => reorderLessons(module._id, next.map((lesson, position) => ({ id: lesson._id, order: position + 1 }))),
+      "Order saved",
+      "The new order wasn't saved"
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-1">
-      {href ? (
-        <Link href={href} className={cn("truncate hover:text-primary", className)}>
-          {value}
-        </Link>
+    <section aria-label="Modules" className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Modules</h2>
+          <p className="text-sm text-muted-foreground">Usually one module per teaching week.</p>
+        </div>
+        <Button size="sm" icon={<Plus />} onClick={() => setDialog({ module: null })}>
+          Add module
+        </Button>
+      </div>
+
+      {modules.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<BookOpen className="size-5" />}
+            title="No modules yet"
+            description="Add a module for each week, then add lessons, quizzes and files to it."
+            action={
+              <Button icon={<Plus />} onClick={() => setDialog({ module: null })}>
+                Add module
+              </Button>
+            }
+          />
+        </Card>
       ) : (
-        <span className={cn("truncate", className)}>{value}</span>
+        modules.map((module, moduleIndex) => (
+          <Card key={module._id} padding="none">
+            <div className="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {module.weekNumber ? <Badge tone="primary">Week {module.weekNumber}</Badge> : null}
+                  <h3 className="font-semibold text-foreground">{module.title}</h3>
+                </div>
+                {module.description && <p className="mt-1 text-sm text-muted-foreground">{module.description}</p>}
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-1">
+                <Button size="sm" variant="ghost" disabled={busy || moduleIndex === 0} onClick={() => moveModule(moduleIndex, -1)}>
+                  Move up
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || moduleIndex === modules.length - 1}
+                  onClick={() => moveModule(moduleIndex, 1)}
+                >
+                  Move down
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setDialog({ module })}>
+                  Edit
+                </Button>
+              </div>
+            </div>
+
+            {module.lessons.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-muted-foreground">No lessons in this module yet.</p>
+            ) : (
+              <ol className="divide-y divide-border">
+                {module.lessons.map((lesson, lessonIndex) => (
+                  <li key={lesson._id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <Link href={`/admin/lessons/${lesson._id}`} className="font-medium text-foreground hover:text-primary">
+                        {lesson.title}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{CONTENT_LABELS[lesson.contentType] ?? lesson.contentType}</span>
+                        {lesson.estimatedDuration ? <span>{lesson.estimatedDuration} min</span> : null}
+                        {lesson.isPublished ? <Badge tone="success">Published</Badge> : <Badge>Draft</Badge>}
+                        {lesson.isFree && <Badge tone="primary">Free preview</Badge>}
+                        {lesson.assessmentId && <Badge>Quiz</Badge>}
+                      </div>
+                    </div>
+                    {confirmLessonId === lesson._id ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Delete this lesson and its quiz?</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="text-danger"
+                          loading={busy}
+                          onClick={() => run(() => deleteLesson(lesson._id), "Lesson deleted", "The lesson wasn't deleted").then(() => setConfirmLessonId(null))}
+                        >
+                          Delete
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setConfirmLessonId(null)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex shrink-0 flex-wrap gap-1">
+                        <Button size="sm" variant="ghost" disabled={busy || lessonIndex === 0} onClick={() => moveLesson(module, lessonIndex, -1)}>
+                          Up
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy || lessonIndex === module.lessons.length - 1}
+                          onClick={() => moveLesson(module, lessonIndex, 1)}
+                        >
+                          Down
+                        </Button>
+                        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmLessonId(lesson._id)}>
+                          Delete
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            <div className="border-t border-border px-5 py-3">
+              <ButtonLink href={`/admin/courses/${courseId}/sections/${module._id}/lessons/new`} variant="ghost" size="sm" icon={<Plus />}>
+                Add lesson
+              </ButtonLink>
+            </div>
+          </Card>
+        ))
       )}
-      <IconButton
-        size="sm"
-        label={`Rename ${label}`}
-        icon={<Pencil className="size-3.5" />}
-        onClick={() => {
-          setDraft(value);
-          setEditing(true);
-        }}
-      />
-    </div>
+
+      {dialog && (
+        <ModuleDialog
+          courseId={courseId}
+          module={dialog.module}
+          suggestedWeek={nextWeek}
+          nextOrder={modules.length + 1}
+          onClose={() => setDialog(null)}
+          onSaved={async () => {
+            setDialog(null);
+            await onChange();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ModuleDialog({
+  courseId,
+  module,
+  suggestedWeek,
+  nextOrder,
+  onClose,
+  onSaved,
+}: {
+  courseId: string;
+  module: Section | null;
+  suggestedWeek: number;
+  nextOrder: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const showError = useErrorDialog();
+  const [title, setTitle] = useState(module?.title ?? "");
+  const [week, setWeek] = useState(module ? (module.weekNumber ? String(module.weekNumber) : "") : String(suggestedWeek));
+  const [description, setDescription] = useState(module?.description ?? "");
+  const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        description: description.trim(),
+        weekNumber: week ? Number.parseInt(week, 10) : null,
+      };
+      if (module) await updateSection(module._id, payload);
+      else await createSection(courseId, { ...payload, order: nextOrder });
+      toast.success(module ? "Module saved" : "Module added");
+      await onSaved();
+    } catch (error) {
+      showError({ title: module ? "The module wasn't saved" : "The module wasn't added", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!module) return;
+    setDeleting(true);
+    try {
+      await deleteSection(module._id);
+      toast.success("Module deleted");
+      await onSaved();
+    } catch (error) {
+      setConfirmingDelete(false);
+      showError({ title: "The module wasn't deleted", error });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={module ? "Edit module" : "Add module"}>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+          <Field label="Title" htmlFor="module-title">
+            <Input id="module-title" required placeholder="Getting started with Python" value={title} onChange={(event) => setTitle(event.target.value)} />
+          </Field>
+          <Field label="Week" htmlFor="module-week">
+            <Input id="module-week" type="number" min={1} placeholder="None" value={week} onChange={(event) => setWeek(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="What this module covers (optional)" htmlFor="module-description">
+          <TextArea id="module-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </Field>
+
+        {module && (
+          <div className="border-t border-border pt-4">
+            {confirmingDelete ? (
+              <div className="space-y-3 rounded-md bg-danger-soft p-4">
+                <p className="text-sm text-foreground">
+                  Delete this module? Its lessons, their quizzes and learners&apos; quiz attempts are deleted too.
+                </p>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+                    Delete module
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmingDelete(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                Delete module
+              </Button>
+            )}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving} disabled={!title.trim()}>
+            {module ? "Save module" : "Add module"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Course details
+
+function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage: boolean; onSaved: (course: Course) => void }) {
+  const showError = useErrorDialog();
+  const currentLevelId = typeof course.levelId === "string" ? course.levelId : (course.levelId?._id ?? "");
+  const [title, setTitle] = useState(course.title);
+  const [description, setDescription] = useState(course.description ?? "");
+  const [levelId, setLevelId] = useState(currentLevelId);
+  const [price, setPrice] = useState(String(course.price ?? 0));
+  const [required, setRequired] = useState(idsOf(course.requiredSkills));
+  const [granted, setGranted] = useState(idsOf(course.grantedSkills));
+  const [difficulties, setDifficulties] = useState<{ _id: string; name: string }[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [picking, setPicking] = useState<"required" | "granted" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+
+  useEffect(() => {
+    getStudentLevels()
+      .then(setDifficulties)
+      .catch(() => undefined);
+    getStudentSkills()
+      .then(setSkills)
+      .catch(() => undefined);
+  }, []);
+
+  const skillName = (id: string) => skills.find((skill) => skill._id === id)?.name ?? "Skill";
+  const difficultyOptions = difficulties.some((item) => item._id === currentLevelId) || !currentLevelId
+    ? difficulties
+    : [{ _id: currentLevelId, name: difficultyName(course) ?? "Current difficulty" }, ...difficulties];
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const updated = await updateCourse(course._id, {
+        title: title.trim(),
+        description: description.trim(),
+        levelId,
+        requiredSkills: required,
+        grantedSkills: granted,
+        ...(canManage ? { price: Math.max(0, Number(price) || 0) } : {}),
+      });
+      onSaved(updated);
+      toast.success("Course details saved");
+    } catch (error) {
+      showError({ title: "The course details weren't saved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploadProgress(0);
+    try {
+      const updated = await uploadCourseThumbnail(course._id, file, setUploadProgress);
+      onSaved(updated);
+      toast.success("Thumbnail uploaded");
+    } catch (error) {
+      showError({ title: "The thumbnail didn't upload", error });
+    } finally {
+      setUploadProgress(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Course details" />
+      <form onSubmit={save} className="mt-4 space-y-4">
+        <Field label="Title" htmlFor="details-title">
+          <Input id="details-title" required value={title} onChange={(event) => setTitle(event.target.value)} />
+        </Field>
+        <Field label="Description" htmlFor="details-description">
+          <TextArea id="details-description" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </Field>
+        <Field label="Difficulty" htmlFor="details-difficulty">
+          <SelectInput id="details-difficulty" value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+            {difficultyOptions.map((difficulty) => (
+              <option key={difficulty._id} value={difficulty._id}>
+                {difficulty.name}
+              </option>
+            ))}
+          </SelectInput>
+        </Field>
+        {canManage ? (
+          <Field label="Price in naira (0 for free)" htmlFor="details-price">
+            <Input id="details-price" type="number" min={0} value={price} onChange={(event) => setPrice(event.target.value)} />
+          </Field>
+        ) : (
+          <p className="text-sm text-muted-foreground">Price: {course.price > 0 ? formatMoney(course.price) : "Free"}</p>
+        )}
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Skills needed first</p>
+          <p className="text-xs text-muted-foreground">Learners need these to enrol on their own. Programme students are not blocked.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {required.length ? required.map((id) => <Badge key={id}>{skillName(id)}</Badge>) : <span className="text-sm text-muted-foreground">None</span>}
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("required")}>
+            Choose skills needed
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Skills learners gain</p>
+          <div className="flex flex-wrap gap-1.5">
+            {granted.length ? (
+              granted.map((id) => (
+                <Badge key={id} tone="success">
+                  {skillName(id)}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-sm text-muted-foreground">None</span>
+            )}
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("granted")}>
+            Choose skills gained
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Thumbnail</p>
+          {course.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={course.thumbnail} alt="" className="aspect-video w-full rounded-md border border-border object-cover" />
+          ) : (
+            <p className="text-sm text-muted-foreground">No thumbnail yet.</p>
+          )}
+          {uploadProgress !== null ? (
+            <p className="text-sm text-muted-foreground">Uploading {uploadProgress}%</p>
+          ) : (
+            <label className="inline-flex h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+              <input type="file" accept="image/*" className="sr-only" onChange={upload} />
+              {course.thumbnail ? "Replace image" : "Upload image"}
+            </label>
+          )}
+        </div>
+
+        <Button type="submit" fullWidth loading={saving} disabled={!title.trim() || !levelId}>
+          Save details
+        </Button>
+      </form>
+
+      {picking && (
+        <SkillsDialog
+          title={picking === "required" ? "Skills needed first" : "Skills learners gain"}
+          skills={skills}
+          selected={picking === "required" ? required : granted}
+          onClose={() => setPicking(null)}
+          onApply={(ids) => {
+            if (picking === "required") setRequired(ids);
+            else setGranted(ids);
+            setPicking(null);
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+function SkillsDialog({
+  title,
+  skills,
+  selected,
+  onClose,
+  onApply,
+}: {
+  title: string;
+  skills: Skill[];
+  selected: string[];
+  onClose: () => void;
+  onApply: (ids: string[]) => void;
+}) {
+  const [chosen, setChosen] = useState<string[]>(selected);
+  const [query, setQuery] = useState("");
+
+  const groups = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    const map = new Map<string, Skill[]>();
+    for (const skill of skills) {
+      if (term && !skill.name.toLowerCase().includes(term)) continue;
+      const group = skill.category || "General";
+      map.set(group, [...(map.get(group) ?? []), skill]);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [skills, query]);
+
+  function toggle(id: string) {
+    setChosen((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={title}>
+      <div className="space-y-4">
+        <Input
+          type="search"
+          aria-label="Search skills"
+          placeholder="Search skills"
+          icon={<Search />}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <div className="max-h-80 space-y-4 overflow-y-auto">
+          {groups.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No skills match.</p>}
+          {groups.map(([group, list]) => (
+            <fieldset key={group}>
+              <legend className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{group}</legend>
+              <div className="space-y-1.5">
+                {list.map((skill) => (
+                  <label
+                    key={skill._id}
+                    className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-sm hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
+                  >
+                    <input type="checkbox" className="size-4" checked={chosen.includes(skill._id)} onChange={() => toggle(skill._id)} />
+                    <span className="text-foreground">{skill.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+          <span className="text-sm text-muted-foreground">{chosen.length} selected</span>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={() => onApply(chosen)}>Apply</Button>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">Changes are saved when you press Save details.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Programme placement
+
+function PlacementCard({
+  course,
+  canManage,
+  isAdmin,
+  onChanged,
+}: {
+  course: Course;
+  canManage: boolean;
+  isAdmin: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const router = useRouter();
+  const showError = useErrorDialog();
+  const current = courseProgramme(course);
+  const [programmes, setProgrammes] = useState<ProgrammeListItem[] | null>(null);
+  const [programmeId, setProgrammeId] = useState(current?._id ?? "");
+  const [levelId, setLevelId] = useState(course.programmeLevelId ?? "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (canManage) {
+      listProgrammes()
+        .then(setProgrammes)
+        .catch(() => setProgrammes([]));
+    }
+  }, [canManage]);
+
+  const selected = programmes?.find((item) => item._id === programmeId);
+  const levels = [...(selected?.levels ?? (programmeId === current?._id ? current?.levels : []) ?? [])].sort((a, b) => a.order - b.order);
+  const changed = programmeId !== (current?._id ?? "") || levelId !== (course.programmeLevelId ?? "");
+
+  async function save() {
+    setSaving(true);
+    try {
+      await setCoursePlacement(course._id, {
+        programmeId: programmeId || null,
+        programmeLevelId: programmeId && levelId ? levelId : null,
+      });
+      toast.success(programmeId ? "Course placed in the programme" : "Course is now standalone");
+      // A coordinator who makes the course standalone no longer manages it
+      if (!isAdmin && !programmeId) router.push("/admin/courses");
+      else await onChanged();
+    } catch (error) {
+      showError({ title: "The course wasn't moved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Programme" />
+      {!canManage ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {current ? `${current.title}${courseProgrammeLevelName(course) ? `, ${courseProgrammeLevelName(course)}` : ""}` : "Standalone course"}
+        </p>
+      ) : !programmes ? (
+        <p className="mt-3 text-sm text-muted-foreground">Loading programmes</p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <Field label="Programme" htmlFor="placement-programme">
+            <SelectInput
+              id="placement-programme"
+              value={programmeId}
+              onChange={(event) => {
+                setProgrammeId(event.target.value);
+                setLevelId("");
+              }}
+            >
+              <option value="">Standalone course</option>
+              {programmes.map((programme) => (
+                <option key={programme._id} value={programme._id}>
+                  {programme.title}
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
+          {programmeId && levels.length > 0 && (
+            <Field label="Level" htmlFor="placement-level">
+              <SelectInput id="placement-level" value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+                <option value="">No level</option>
+                {levels.map((level) => (
+                  <option key={level._id} value={level._id}>
+                    {level.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+          )}
+          <Button fullWidth variant="secondary" loading={saving} disabled={!changed} onClick={save}>
+            Save placement
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Instructors
+
+function InstructorsCard({ course, canManage, onChanged }: { course: Course; canManage: boolean; onChanged: () => Promise<void> }) {
+  const [picking, setPicking] = useState(false);
+  const instructors = course.instructors ?? [];
+
+  async function save(ids: string[]) {
+    await setCourseInstructors(course._id, ids);
+    toast.success("Instructors saved");
+    setPicking(false);
+    await onChanged();
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Instructors" />
+      {instructors.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">No instructors yet.</p>
+      ) : (
+        <ul className="mt-3 space-y-1.5">
+          {instructors.map((person) => (
+            <li key={typeof person === "string" ? person : person._id} className="text-sm text-foreground">
+              {personName(person)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canManage && (
+        <Button className="mt-4" fullWidth variant="secondary" onClick={() => setPicking(true)}>
+          Choose instructors
+        </Button>
+      )}
+      {picking && (
+        <PeoplePicker
+          role={ROLES.INSTRUCTOR}
+          title="Course instructors"
+          description="Instructors can build this course's content and, later, grade its learners."
+          initialIds={idsOf(instructors as ({ _id: string } | string)[])}
+          onClose={() => setPicking(false)}
+          onSave={save}
+        />
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Delete
+
+function DeleteCard({ course }: { course: Course }) {
+  const router = useRouter();
+  const showError = useErrorDialog();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await deleteCourse(course._id);
+      toast.success("Course deleted");
+      router.push("/admin/courses");
+    } catch (error) {
+      setConfirming(false);
+      showError({ title: "The course wasn't deleted", error });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Delete course" />
+      <p className="mt-3 text-sm text-muted-foreground">
+        Deletes the course with all its modules, lessons and quizzes. Courses with enrolled learners can&apos;t be deleted; unpublish
+        them instead.
+      </p>
+      {confirming ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+            Yes, delete it
+          </Button>
+          <Button variant="ghost" onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <Button className="mt-4" variant="ghost" fullWidth onClick={() => setConfirming(true)}>
+          <span className="text-danger">Delete course</span>
+        </Button>
+      )}
+    </Card>
   );
 }

@@ -9,8 +9,12 @@ declare module "next-auth" {
       image?: string | null;
     };
     newUser?: boolean;
+    /** Highest role */
     role?: string;
+    /** All roles */
+    roles?: string[];
     onboardingCompleted?: boolean;
+    studentId?: string | null;
     // accessToken is deliberately not part of the browser session
   }
 
@@ -21,6 +25,7 @@ declare module "next-auth" {
     newUser?: boolean;
     onboardingCompleted?: boolean;
     role?: string;
+    roles?: string[];
   }
 }
 
@@ -31,5 +36,9 @@ declare module "next-auth/jwt" {
     newUser?: boolean;
     onboardingCompleted?: boolean;
     role?: string;
+    roles?: string[];
+    studentId?: string | null;
+    /** When roles were last checked with the backend */
+    accessCheckedAt?: number;
   }
 }

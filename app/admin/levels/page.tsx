@@ -1,58 +1,42 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
+  Badge,
   Button,
-  ButtonLink,
   Card,
-  CheckboxField,
-  Dialog,
   EmptyState,
   ErrorState,
   Field,
-  IconButton,
   Input,
   PageHeader,
   PageLoader,
-  Switch,
   Table,
   TBody,
   TD,
   TH,
   THead,
   TR,
-  Textarea,
-  useConfirm,
   useErrorDialog,
 } from "@/components/ui";
-import { BarChart, ListChecks, Pencil, Plus, Trash } from "@/components/ui/icons";
-import { createLevel, deleteLevel, getLevels, updateLevel, type CreateLevelPayload, type LearnerLevel } from "@/lib/api/learner-levels";
+import { Dialog } from "@/components/ui/Dialog";
+import { Plus } from "@/components/ui/icons";
+import { Layers } from "@/components/ui/icons-extra";
+import { TextArea } from "@/components/ui/TextArea";
+import { createLevel, deleteLevel, getLevels, updateLevel, type LearnerLevel } from "@/lib/api/learner-levels";
 
-interface LevelForm {
-  name: string;
-  description: string;
-  order: string;
-  isActive: boolean;
-}
-
-const emptyForm: LevelForm = { name: "", description: "", order: "1", isActive: true };
-const byOrder = (list: LearnerLevel[]) => [...list].sort((a, b) => a.order - b.order);
-
-export default function LevelsPage() {
-  const confirm = useConfirm();
-  const showError = useErrorDialog();
+export default function DifficultyPage() {
   const [levels, setLevels] = useState<LearnerLevel[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editing, setEditing] = useState<LearnerLevel | null>(null);
-  const [form, setForm] = useState<LevelForm>(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ level: LearnerLevel | null } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setLevels(byOrder(await getLevels()));
+      const data = await getLevels();
+      setLevels([...data].sort((a, b) => a.order - b.order));
+      setFailed(false);
     } catch {
       setFailed(true);
     }
@@ -62,111 +46,33 @@ export default function LevelsPage() {
     load();
   }, [load]);
 
-  function openCreate() {
-    setEditing(null);
-    setForm({ ...emptyForm, order: String((levels?.length ?? 0) + 1) });
-    setEditorOpen(true);
-  }
-
-  function openEdit(level: LearnerLevel) {
-    setEditing(level);
-    setForm({ name: level.name, description: level.description, order: String(level.order), isActive: level.isActive });
-    setEditorOpen(true);
-  }
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    const payload: CreateLevelPayload = {
-      name: form.name.trim(),
-      description: form.description.trim(),
-      order: parseInt(form.order, 10) || 1,
-      isActive: form.isActive,
-    };
-    try {
-      if (editing) {
-        const updated = await updateLevel(editing._id, payload);
-        setLevels((current) => byOrder((current ?? []).map((level) => (level._id === updated._id ? updated : level))));
-        toast.success("Level saved");
-      } else {
-        const created = await createLevel(payload);
-        setLevels((current) => byOrder([...(current ?? []), created]));
-        toast.success("Level created");
-      }
-      setEditorOpen(false);
-    } catch (error) {
-      showError({ title: editing ? "The level wasn't saved" : "The level wasn't created", error });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function toggleActive(level: LearnerLevel) {
-    setBusyId(level._id);
-    try {
-      const updated = await updateLevel(level._id, { isActive: !level.isActive });
-      setLevels((current) => (current ?? []).map((item) => (item._id === updated._id ? updated : item)));
-      toast.success(updated.isActive ? "Level activated" : "Level deactivated");
-    } catch (error) {
-      showError({ title: "The level wasn't updated", error });
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function remove(level: LearnerLevel) {
-    const confirmed = await confirm({
-      title: `Delete ${level.name}?`,
-      description: "Courses and placement questions linked to this level may stop working. This can't be undone.",
-      confirmLabel: "Delete level",
-      tone: "danger",
-    });
-    if (!confirmed) return;
-    setBusyId(level._id);
-    try {
-      await deleteLevel(level._id);
-      setLevels((current) => (current ?? []).filter((item) => item._id !== level._id));
-      toast.success("Level deleted");
-    } catch (error) {
-      showError({ title: "The level wasn't deleted", error });
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   return (
     <>
       <PageHeader
-        title="Levels"
-        description="Progression tiers for learners. Lower numbers come first."
+        title="Difficulty"
+        description="Labels such as Beginner, Intermediate and Advanced that tell learners how hard a course is. These are separate from programme levels."
         actions={
-          <Button icon={<Plus />} onClick={openCreate}>
-            New level
+          <Button icon={<Plus />} onClick={() => setEditing({ level: null })}>
+            New difficulty
           </Button>
         }
       />
 
       {failed ? (
         <Card>
-          <ErrorState
-            title="Levels didn't load"
-            onRetry={() => {
-              setFailed(false);
-              load();
-            }}
-          />
+          <ErrorState title="Difficulty levels didn't load" onRetry={load} />
         </Card>
       ) : !levels ? (
         <PageLoader />
       ) : levels.length === 0 ? (
         <Card>
           <EmptyState
-            icon={<BarChart className="size-5" />}
-            title="No levels yet"
-            description="Create your first level, for example Beginner, so courses have somewhere to belong."
+            icon={<Layers className="size-5" />}
+            title="No difficulty levels yet"
+            description="Every course needs one. Start with Beginner, Intermediate and Advanced."
             action={
-              <Button icon={<Plus />} onClick={openCreate}>
-                New level
+              <Button icon={<Plus />} onClick={() => setEditing({ level: null })}>
+                New difficulty
               </Button>
             }
           />
@@ -175,8 +81,9 @@ export default function LevelsPage() {
         <Table>
           <THead>
             <tr>
-              <TH className="w-20">Order</TH>
-              <TH>Level</TH>
+              <TH>Name</TH>
+              <TH>Description</TH>
+              <TH align="right">Order</TH>
               <TH>Status</TH>
               <TH align="right">
                 <span className="sr-only">Actions</span>
@@ -186,38 +93,36 @@ export default function LevelsPage() {
           <TBody>
             {levels.map((level) => (
               <TR key={level._id}>
-                <TD label="Order">
-                  <span className="grid size-8 place-items-center rounded-md bg-primary-soft text-sm font-semibold tabular-nums text-primary">{level.order}</span>
+                <TD label="Name">
+                  <span className="font-medium text-foreground">{level.name}</span>
                 </TD>
-                <TD>
-                  <p className="font-medium text-foreground">{level.name}</p>
-                  {level.description && <p className="mt-0.5 line-clamp-2 max-w-xl text-sm text-muted-foreground">{level.description}</p>}
+                <TD label="Description">
+                  <span className="line-clamp-2 text-muted-foreground">{level.description}</span>
+                </TD>
+                <TD label="Order" align="right">
+                  <span className="tabular-nums">{level.order}</span>
                 </TD>
                 <TD label="Status">
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      checked={level.isActive}
-                      disabled={busyId === level._id}
-                      onCheckedChange={() => toggleActive(level)}
-                      aria-label={`${level.name} is active`}
-                    />
-                    <span className="text-sm text-muted-foreground">{level.isActive ? "Active" : "Inactive"}</span>
-                  </div>
+                  {level.isActive ? (
+                    <Badge tone="success" dot>
+                      In use
+                    </Badge>
+                  ) : (
+                    <Badge dot>Hidden</Badge>
+                  )}
                 </TD>
-                <TD>
-                  <div className="flex items-center justify-end gap-1 pt-2 md:pt-0">
-                    <ButtonLink href={`/admin/levels/${level._id}/questions`} size="sm" variant="secondary" icon={<ListChecks />}>
-                      Questions
-                    </ButtonLink>
-                    <IconButton label={`Edit ${level.name}`} icon={<Pencil />} onClick={() => openEdit(level)} />
-                    <IconButton
-                      label={`Delete ${level.name}`}
-                      variant="danger-ghost"
-                      icon={<Trash />}
-                      loading={busyId === level._id}
-                      onClick={() => remove(level)}
-                    />
-                  </div>
+                <TD label="Actions" align="right">
+                  <span className="inline-flex flex-wrap justify-end gap-2">
+                    <Link
+                      href={`/admin/levels/${level._id}/questions`}
+                      className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      Placement questions
+                    </Link>
+                    <Button size="sm" variant="secondary" onClick={() => setEditing({ level })}>
+                      Edit
+                    </Button>
+                  </span>
                 </TD>
               </TR>
             ))}
@@ -225,61 +130,132 @@ export default function LevelsPage() {
         </Table>
       )}
 
-      <Dialog
-        open={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        dismissible={!saving}
-        title={editing ? "Edit level" : "New level"}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setEditorOpen(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" form="level-form" loading={saving}>
-              {editing ? "Save changes" : "Create level"}
-            </Button>
-          </>
-        }
-      >
-        <form id="level-form" onSubmit={save} className="space-y-4">
-          <Field label="Name" htmlFor="level-name">
-            <Input
-              id="level-name"
-              required
-              placeholder="Beginner"
-              value={form.name}
-              onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-              data-autofocus=""
-            />
-          </Field>
-          <Field label="Description" htmlFor="level-description" hint="What learners at this level already know.">
-            <Textarea
-              id="level-description"
-              required
-              rows={3}
-              value={form.description}
-              onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
-            />
-          </Field>
-          <Field label="Order" htmlFor="level-order" hint="Lower numbers appear first.">
-            <div className="w-28">
-              <Input
-                id="level-order"
-                type="number"
-                min={1}
-                value={form.order}
-                onChange={(event) => setForm((current) => ({ ...current, order: event.target.value }))}
-              />
-            </div>
-          </Field>
-          <CheckboxField
-            label="Active"
-            description="Inactive levels are hidden from learners."
-            checked={form.isActive}
-            onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))}
-          />
-        </form>
-      </Dialog>
+      {editing && (
+        <DifficultyDialog
+          level={editing.level}
+          nextOrder={(levels?.length ?? 0) + 1}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null);
+            await load();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+function DifficultyDialog({
+  level,
+  nextOrder,
+  onClose,
+  onSaved,
+}: {
+  level: LearnerLevel | null;
+  nextOrder: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const showError = useErrorDialog();
+  const [name, setName] = useState(level?.name ?? "");
+  const [description, setDescription] = useState(level?.description ?? "");
+  const [order, setOrder] = useState(String(level?.order ?? nextOrder));
+  const [isActive, setIsActive] = useState(level?.isActive ?? true);
+  const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const payload = { name: name.trim(), description: description.trim(), order: Number.parseInt(order, 10) || 1, isActive };
+      if (level) await updateLevel(level._id, payload);
+      else await createLevel(payload);
+      toast.success(level ? "Difficulty saved" : "Difficulty created");
+      await onSaved();
+    } catch (error) {
+      showError({ title: "The difficulty wasn't saved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!level) return;
+    setDeleting(true);
+    try {
+      await deleteLevel(level._id);
+      toast.success("Difficulty deleted");
+      await onSaved();
+    } catch (error) {
+      setConfirmingDelete(false);
+      showError({ title: "The difficulty wasn't deleted", error });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={level ? `Edit ${level.name}` : "New difficulty"}>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+          <Field label="Name" htmlFor="difficulty-name">
+            <Input id="difficulty-name" required placeholder="Beginner" value={name} onChange={(event) => setName(event.target.value)} />
+          </Field>
+          <Field label="Order" htmlFor="difficulty-order">
+            <Input id="difficulty-order" type="number" min={1} value={order} onChange={(event) => setOrder(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="Description" htmlFor="difficulty-description">
+          <TextArea
+            id="difficulty-description"
+            required
+            rows={3}
+            placeholder="No experience needed."
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Field>
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />
+          <span>
+            <span className="block font-medium text-foreground">In use</span>
+            <span className="block text-muted-foreground">Hidden difficulties can&apos;t be chosen for new courses.</span>
+          </span>
+        </label>
+
+        {level && (
+          <div className="border-t border-border pt-4">
+            {confirmingDelete ? (
+              <div className="space-y-3 rounded-md bg-danger-soft p-4">
+                <p className="text-sm text-foreground">Delete this difficulty? Courses that use it must be moved to another one first.</p>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+                    Delete difficulty
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmingDelete(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                Delete difficulty
+              </Button>
+            )}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving} disabled={!name.trim() || !description.trim()}>
+            {level ? "Save" : "Create"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
