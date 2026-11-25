@@ -1,181 +1,174 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
-import StreakCard from "@/components/StreakCard";
-import { CourseThumb } from "@/components/courses/CourseThumb";
-import { ButtonLink, Card, EmptyState, ErrorState, PageHeader, PageLoader, Progress } from "@/components/ui";
-import { BookOpen, CheckCircle } from "@/components/ui/icons";
-import { getMyEnrollments, type Enrollment } from "@/lib/api/student";
+import { useEffect, useState } from "react";
+import { Badge, ButtonLink, Card, ErrorState, PageLoader } from "@/components/ui";
+import { Bar, Section } from "@/components/dashboards/Section";
+import { ACTIVITY_KIND_LABELS, type ActivityKind } from "@/lib/api/activities";
+import { dateShort, getLearnerHome, naira, whenShort, type LearnerHome } from "@/lib/api/dashboards";
 
-type CourseSummary = { _id: string; title?: string; description?: string; thumbnail?: string };
-
-function courseOf(enrollment: Enrollment): CourseSummary {
-  const course = enrollment.courseId;
-  return typeof course === "object" && course !== null ? course : { _id: course };
+function greeting(): string {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Lagos" }).format(new Date()));
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
-export default function DashboardPage() {
-  const { data: session } = useSession();
-  const [enrollments, setEnrollments] = useState<Enrollment[] | null>(null);
+export default function LearnerHomePage() {
+  const [home, setHome] = useState<LearnerHome | null>(null);
   const [failed, setFailed] = useState(false);
+  const load = () => getLearnerHome().then((data) => { setHome(data); setFailed(false); }).catch(() => setFailed(true));
+  useEffect(() => { load(); }, []);
 
-  const load = useCallback(async () => {
-    try {
-      setEnrollments(await getMyEnrollments());
-    } catch {
-      setFailed(true);
-    }
-  }, []);
+  if (failed) return <Card><ErrorState title="Your home page didn't load" onRetry={load} /></Card>;
+  if (!home) return <PageLoader />;
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const firstName = session?.user?.name?.trim().split(/\s+/)[0];
-  const header = <PageHeader title={firstName ? `Welcome back, ${firstName}` : "Welcome back"} description="Pick up where you left off." />;
-
-  if (failed) {
-    return (
-      <>
-        {header}
-        <Card>
-          <ErrorState
-            title="Your courses didn't load"
-            onRetry={() => {
-              setFailed(false);
-              load();
-            }}
-          />
-        </Card>
-      </>
-    );
-  }
-
-  if (!enrollments) {
-    return (
-      <>
-        {header}
-        <PageLoader />
-      </>
-    );
-  }
-
-  const active = enrollments.filter((enrollment) => enrollment.status === "ACTIVE");
-  const completed = enrollments.filter((enrollment) => enrollment.status === "COMPLETED");
-  const [resume, ...inProgress] = active;
+  const isNew = home.counts.courses === 0 && home.programmes.length === 0;
+  const nextClass = home.upcomingClasses[0];
+  const joinable = nextClass && nextClass.meetingUrl && new Date(nextClass.startsAt).getTime() - Date.now() < 30 * 60 * 1000;
 
   return (
-    <>
-      {header}
-
-      <div className="space-y-6">
-        {resume ? (
-          <ResumeCard enrollment={resume} />
-        ) : (
-          <Card>
-            <EmptyState
-              icon={<BookOpen className="size-5" />}
-              title={completed.length > 0 ? "Ready for your next course?" : "You haven't started a course yet"}
-              description="Find a course that matches your skills and start your first lesson."
-              action={<ButtonLink href="/courses">Browse courses</ButtonLink>}
-            />
-          </Card>
+    <div className="space-y-8">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{greeting()}{home.firstName ? `, ${home.firstName}` : ""}</h1>
+        {!isNew && (
+          <p className="mt-1 text-muted-foreground">
+            {home.dueSoon.length ? `${home.dueSoon.length} thing${home.dueSoon.length === 1 ? "" : "s"} due in the next two weeks.` : "Nothing due in the next two weeks."}
+          </p>
         )}
-        <StreakCard />
-      </div>
+      </header>
 
-      {inProgress.length > 0 && (
-        <section className="mt-10" aria-labelledby="in-progress-heading">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="in-progress-heading" className="text-lg font-semibold text-foreground">
-              Also in progress
-            </h2>
-            <ButtonLink href="/courses" variant="ghost" size="sm">
-              Browse courses
-            </ButtonLink>
+      {isNew ? (
+        <Card>
+          <p className="text-lg font-semibold text-foreground">Where would you like to start?</p>
+          <p className="mt-1 text-muted-foreground">Try a free course to see how lessons work, or look at the programmes that take you from beginner to building real projects.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <ButtonLink href="/short-courses">Browse short courses</ButtonLink>
+            <ButtonLink href="/programmes" variant="secondary">See programmes</ButtonLink>
           </div>
-          <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {inProgress.map((enrollment) => (
-              <li key={enrollment._id}>
-                <CourseProgressCard enrollment={enrollment} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+        </Card>
+      ) : (
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="space-y-10">
+            {home.dueSoon.length > 0 && (
+              <Section title="Due soon" action={{ href: "/grades", label: "All grades" }}>
+                <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+                  {home.dueSoon.map((item) => (
+                    <li key={item.id}>
+                      <Link href={item.source === "activity" ? `/activities/${item.id}` : `/learn/${item.courseId}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted">
+                        <span className="min-w-0">
+                          <span className="block font-medium text-foreground">{item.title}</span>
+                          <span className="block text-xs text-muted-foreground">{ACTIVITY_KIND_LABELS[item.kind as ActivityKind] ?? "Activity"}, {item.courseTitle}</span>
+                        </span>
+                        <span className="text-sm font-medium text-warning">Due {whenShort(item.dueAt)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
 
-      {completed.length > 0 && (
-        <section className="mt-10" aria-labelledby="completed-heading">
-          <h2 id="completed-heading" className="text-lg font-semibold text-foreground">
-            Completed
-          </h2>
-          <Card padding="none" className="mt-4">
-            <ul className="divide-y divide-border">
-              {completed.map((enrollment) => {
-                const course = courseOf(enrollment);
-                return (
-                  <li key={enrollment._id} className="flex items-center gap-3 px-5 py-3.5">
-                    <CheckCircle className="size-5 text-success" />
-                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">{course.title ?? "Course"}</span>
-                    <ButtonLink href={`/courses/${course._id}`} variant="ghost" size="sm">
-                      View course
-                    </ButtonLink>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        </section>
-      )}
-    </>
-  );
-}
+            {home.continueLearning.length > 0 && (
+              <Section title="Continue learning" action={{ href: "/courses", label: "All courses" }}>
+                <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+                  {home.continueLearning.map((course) => (
+                    <li key={course.courseId} className="space-y-2 px-4 py-4">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="font-medium text-foreground">{course.title}</p>
+                        <span className="text-sm tabular-nums text-muted-foreground">{course.progress}%</span>
+                      </div>
+                      <Bar percent={course.progress} />
+                      <Link href={`/learn/${course.courseId}${course.nextLesson ? `?lesson=${course.nextLesson._id}` : ""}`} className="inline-block text-sm font-medium text-primary hover:underline">
+                        {course.nextLesson ? `Continue: ${course.nextLesson.title}` : "Review the course"}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
 
-function ResumeCard({ enrollment }: { enrollment: Enrollment }) {
-  const course = courseOf(enrollment);
-  const progress = enrollment.progressPercentage ?? 0;
-
-  return (
-    <Card padding="none" className="overflow-hidden">
-      <div className="grid sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <CourseThumb src={course.thumbnail} className="aspect-video sm:aspect-auto sm:h-full" />
-        <div className="flex flex-col p-5 sm:p-6">
-          <p className="text-sm text-muted-foreground">Continue learning</p>
-          <h2 className="mt-1 text-lg font-semibold text-foreground">{course.title ?? "Your course"}</h2>
-          {course.description && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{course.description}</p>}
-          <div className="mt-5 flex items-center gap-3">
-            <Progress value={progress} label="Course progress" />
-            <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{progress}%</span>
+            {home.recentGrades.length > 0 && (
+              <Section title="Recent grades" action={{ href: "/grades", label: "All grades" }}>
+                <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+                  {home.recentGrades.map((grade, index) => (
+                    <li key={index}>
+                      <Link href={`/activities/${grade.activityId}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted">
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium text-foreground">{grade.title}</span>
+                          <span className="block text-xs text-muted-foreground">{grade.courseTitle}</span>
+                        </span>
+                        <span className={`text-sm font-semibold tabular-nums ${grade.passed ? "text-foreground" : "text-danger"}`}>{grade.percent}%</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
           </div>
-          <div className="mt-5">
-            <ButtonLink href={`/learn/${course._id}`}>Resume course</ButtonLink>
-          </div>
+
+          <aside className="space-y-8">
+            {nextClass && (
+              <Section title="Next class" action={{ href: "/schedule", label: "Schedule" }}>
+                <div className="rounded-md border border-border bg-surface p-4">
+                  <p className="font-medium text-foreground">{nextClass.title}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{whenShort(nextClass.startsAt)}</p>
+                  {joinable ? <ButtonLink href={nextClass.meetingUrl} target="_blank" rel="noreferrer" className="mt-3" size="sm">Join the class</ButtonLink> : null}
+                </div>
+              </Section>
+            )}
+
+            {home.programmes.length > 0 && (
+              <Section title="Your programmes" action={{ href: "/my-programmes", label: "Details" }}>
+                <ul className="space-y-3">
+                  {home.programmes.map((place) => (
+                    <li key={place._id} className="rounded-md border border-border bg-surface p-4 text-sm">
+                      <p className="font-medium text-foreground">{place.title}</p>
+                      <p className="text-muted-foreground">{place.cohortName ? `${place.cohortName} cohort` : "Self-paced"}</p>
+                      {place.nextPayment && (
+                        <p className={`mt-2 ${new Date(place.nextPayment.dueDate) < new Date() ? "text-danger" : "text-foreground"}`}>
+                          Part {place.nextPayment.number} of {place.nextPayment.of}, {naira(place.nextPayment.amount)}, due {dateShort(place.nextPayment.dueDate)}
+                        </p>
+                      )}
+                      {place.accessExpiresAt && <p className="mt-1 text-xs text-muted-foreground">Access until {dateShort(place.accessExpiresAt)}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+
+            {home.announcements.length > 0 && (
+              <Section title="Announcements" action={{ href: "/announcements", label: "All" }}>
+                <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+                  {home.announcements.map((item) => (
+                    <li key={item._id}>
+                      <Link href={`/announcements/${item._id}`} className="block px-4 py-3 hover:bg-muted">
+                        <span className="block text-xs text-muted-foreground">{item.audienceLabel}</span>
+                        <span className="block text-sm font-medium text-foreground">{item.title}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+
+            {(home.certificates.length > 0 || home.attendance.some((item) => item.rate !== null)) && (
+              <Section title="Achievements" action={home.certificates.length ? { href: "/certificates", label: "Certificates" } : undefined}>
+                <div className="space-y-3 rounded-md border border-border bg-surface p-4 text-sm">
+                  {home.certificates.map((certificate) => (
+                    <Link key={certificate.code} href={`/verify/${certificate.code}`} className="block text-foreground hover:text-primary">
+                      {certificate.title} <Badge className="ml-1">Certificate</Badge>
+                    </Link>
+                  ))}
+                  {home.attendance.filter((item) => item.rate !== null).map((item) => (
+                    <div key={item.cohortId} className="space-y-1">
+                      <p className="text-foreground">{item.rate}% attendance, {item.cohortName}</p>
+                      <Bar percent={item.rate ?? 0} tone={(item.rate ?? 0) < 75 ? "danger" : "success"} />
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            )}
+          </aside>
         </div>
-      </div>
-    </Card>
-  );
-}
-
-function CourseProgressCard({ enrollment }: { enrollment: Enrollment }) {
-  const course = courseOf(enrollment);
-  const progress = enrollment.progressPercentage ?? 0;
-
-  return (
-    <Card padding="none" className="flex h-full flex-col overflow-hidden">
-      <CourseThumb src={course.thumbnail} className="aspect-video" />
-      <div className="flex flex-1 flex-col p-4">
-        <h3 className="font-semibold leading-snug text-foreground">
-          <Link href={`/learn/${course._id}`} className="hover:text-primary">
-            {course.title ?? "Course"}
-          </Link>
-        </h3>
-        <div className="mt-auto flex items-center gap-3 pt-4">
-          <Progress value={progress} label={`${course.title ?? "Course"} progress`} />
-          <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{progress}%</span>
-        </div>
-      </div>
-    </Card>
+      )}
+    </div>
   );
 }

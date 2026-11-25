@@ -9,6 +9,7 @@ import { ACTIVITY_KIND_LABELS, CATEGORIES, CATEGORY_LABELS, type ActivityKind } 
 import { formatShortDate } from "@/lib/api/learner-activities";
 import { CELL_STATUS_LABELS, getMyCourseGrades, LEARNER_STATUS_LABELS, type LearnerStatus, type MyCourseGrades } from "@/lib/api/gradebook";
 import { cn } from "@/lib/utils";
+import { CompletionCard } from "@/components/certificates/CompletionCard";
 
 const TONES: Record<LearnerStatus, BadgeTone> = { on_track: "neutral", at_risk: "danger", passed: "success", failed: "danger" };
 
@@ -96,6 +97,8 @@ export default function CourseGradesPage() {
           ))}
         </dl>
       </section>
+
+      <CompletionCard courseId={courseId} />
 
       <section aria-label="Activities">
         <h2 className="mb-3 text-base font-semibold text-foreground">Activities</h2>

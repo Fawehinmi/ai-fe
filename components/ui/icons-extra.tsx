@@ -210,3 +210,27 @@ export const Inbox = makeIcon(
   </>,
   "Inbox"
 );
+
+export const Award = makeIcon(
+  <>
+    <circle cx="12" cy="9" r="5.5" />
+    <path d="m8.5 13.5-1.5 7 5-2.5 5 2.5-1.5-7" />
+  </>,
+  "Award"
+);
+
+export const Stairs = makeIcon(
+  <>
+    <path d="M4 19.5h5v-5h5v-5h6" />
+    <path d="M4 19.5V20h16v-.5" />
+  </>,
+  "Stairs"
+);
+
+export const Gauge = makeIcon(
+  <>
+    <path d="M4 17a8 8 0 1 1 16 0" />
+    <path d="m12 17 4-5" />
+  </>,
+  "Gauge"
+);

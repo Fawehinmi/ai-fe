@@ -122,3 +122,20 @@ export function whatsappLink(number?: string): string | null {
   if (!digits) return null;
   return `https://wa.me/${digits.startsWith("0") ? `234${digits.slice(1)}` : digits}`;
 }
+
+export interface VerifiedCertificate {
+  number: string;
+  code: string;
+  type: string;
+  typeLabel: string;
+  recipientName: string;
+  title: string;
+  description: string;
+  grade: number | null;
+  issuedAt: string;
+  status: "valid" | "revoked";
+  revokedReason: string;
+  institute: { name: string; logoUrl: string; address: string };
+}
+
+export const getCertificate = (code: string) => get<VerifiedCertificate>(`/public/certificates/${encodeURIComponent(code)}`, 60);

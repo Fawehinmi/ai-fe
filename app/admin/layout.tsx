@@ -8,6 +8,8 @@ import {
   CalendarDays,
   ClipboardCheck,
   Flag,
+  Gauge,
+  Award,
   Globe,
   GraduationCap,
   Inbox,
@@ -18,6 +20,7 @@ import {
   PenCheck,
   Presentation,
   Settings,
+  Stairs,
   UserCheck,
   Users,
 } from "@/components/ui/icons-extra";
@@ -25,9 +28,12 @@ import { hasRole, rolesOf, ROLES, staffAreaLabel, staffHomeFor, type Role } from
 
 const STAFF_NAV: (NavItem & { roles: Role[] })[] = [
   { href: "/admin", label: "Overview", icon: BarChart, exact: true, roles: [ROLES.ADMIN] },
+  { href: "/admin/teaching", label: "Teaching", icon: Gauge, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
   { href: "/admin/applications", label: "Applications", icon: ClipboardCheck, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/enquiries", label: "Enquiries", icon: Inbox, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/learners", label: "Learners", icon: UserCheck, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { href: "/admin/progression", label: "Progression", icon: Stairs, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { href: "/admin/certificates", label: "Certificates", icon: Award, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/programmes", label: "Programmes", icon: GraduationCap, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/cohorts", label: "Cohorts", icon: CalendarDays, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/classes", label: "Classes", icon: Presentation, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },

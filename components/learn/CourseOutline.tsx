@@ -64,6 +64,9 @@ export function CourseOutline({
           <Link href={`/discussions?courseId=${courseId}`} className="font-medium text-primary hover:underline">
             Discussion
           </Link>
+          <Link href={`/grades/${courseId}`} className="font-medium text-primary hover:underline">
+            Progress
+          </Link>
         </div>
         {progress !== null && (
           <div className="space-y-1.5">

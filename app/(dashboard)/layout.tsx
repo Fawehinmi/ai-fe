@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, GraduationCap, ListChecks } from "@/components/ui/icons-extra";
+import { CalendarDays, GraduationCap, ListChecks, Award } from "@/components/ui/icons-extra";
 import type { ReactNode } from "react";
 import { AppShell, type NavItem } from "@/components/layout/AppShell";
 import StreakBadge from "@/components/StreakBadge";
@@ -14,6 +14,7 @@ const nav: NavItem[] = [
   { href: "/my-programmes", label: "Programmes", icon: GraduationCap },
   { href: "/schedule", label: "Schedule", icon: CalendarDays },
   { href: "/grades", label: "Grades", icon: ListChecks },
+  { href: "/certificates", label: "Certificates", icon: Award },
   { href: "/payments", label: "Payments", icon: CreditCard },
   { href: "/profile", label: "Profile", icon: UserIcon },
 ];

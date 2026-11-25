@@ -9,6 +9,7 @@ const PROTECTED = [
   "/learn",
   "/activities",
   "/grades",
+  "/certificates",
   "/notifications",
   "/announcements",
   "/discussions",
