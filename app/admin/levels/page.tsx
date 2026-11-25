@@ -1,437 +1,261 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import {
-  getLevels,
-  createLevel,
-  updateLevel,
-  deleteLevel,
-  type LearnerLevel,
-  type CreateLevelPayload,
-} from "@/lib/api/learner-levels";
-import { PopConfirm } from "@/components/PopConfirm";
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  PageHeader,
+  PageLoader,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  useErrorDialog,
+} from "@/components/ui";
+import { Dialog } from "@/components/ui/Dialog";
+import { Plus } from "@/components/ui/icons";
+import { Layers } from "@/components/ui/icons-extra";
+import { TextArea } from "@/components/ui/TextArea";
+import { createLevel, deleteLevel, getLevels, updateLevel, type LearnerLevel } from "@/lib/api/learner-levels";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-type FormData = {
-  name: string;
-  description: string;
-  order: string;
-  isActive: boolean;
-};
+export default function DifficultyPage() {
+  const [levels, setLevels] = useState<LearnerLevel[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [editing, setEditing] = useState<{ level: LearnerLevel | null } | null>(null);
 
-const EMPTY_FORM: FormData = { name: "", description: "", order: "1", isActive: true };
-
-// ─── Main Page ────────────────────────────────────────────────────────────────
-export default function LevelsPage() {
-  const [levels, setLevels] = useState<LearnerLevel[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<LearnerLevel | null>(null);
-  const [form, setForm] = useState<FormData>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  // Fetch levels on mount
-  useEffect(() => {
-    fetchLevels();
-  }, []);
-
-  async function fetchLevels() {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
       const data = await getLevels();
-      setLevels(data);
+      setLevels([...data].sort((a, b) => a.order - b.order));
+      setFailed(false);
     } catch {
-      toast.error("Failed to load learner levels");
-    } finally {
-      setLoading(false);
+      setFailed(true);
     }
-  }
+  }, []);
 
-  // Open modal for create or edit
-  function openCreate() {
-    setEditing(null);
-    setForm({ ...EMPTY_FORM, order: String((levels.length || 0) + 1) });
-    setModalOpen(true);
-  }
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  function openEdit(level: LearnerLevel) {
-    setEditing(level);
-    setForm({
-      name: level.name,
-      description: level.description,
-      order: String(level.order),
-      isActive: level.isActive,
-    });
-    setModalOpen(true);
-  }
+  return (
+    <>
+      <PageHeader
+        title="Difficulty"
+        description="Labels such as Beginner, Intermediate and Advanced that tell learners how hard a course is. These are separate from programme levels."
+        actions={
+          <Button icon={<Plus />} onClick={() => setEditing({ level: null })}>
+            New difficulty
+          </Button>
+        }
+      />
 
-  function closeModal() {
-    setModalOpen(false);
-    setEditing(null);
-    setForm(EMPTY_FORM);
-  }
+      {failed ? (
+        <Card>
+          <ErrorState title="Difficulty levels didn't load" onRetry={load} />
+        </Card>
+      ) : !levels ? (
+        <PageLoader />
+      ) : levels.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<Layers className="size-5" />}
+            title="No difficulty levels yet"
+            description="Every course needs one. Start with Beginner, Intermediate and Advanced."
+            action={
+              <Button icon={<Plus />} onClick={() => setEditing({ level: null })}>
+                New difficulty
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <Table>
+          <THead>
+            <tr>
+              <TH>Name</TH>
+              <TH>Description</TH>
+              <TH align="right">Order</TH>
+              <TH>Status</TH>
+              <TH align="right">
+                <span className="sr-only">Actions</span>
+              </TH>
+            </tr>
+          </THead>
+          <TBody>
+            {levels.map((level) => (
+              <TR key={level._id}>
+                <TD label="Name">
+                  <span className="font-medium text-foreground">{level.name}</span>
+                </TD>
+                <TD label="Description">
+                  <span className="line-clamp-2 text-muted-foreground">{level.description}</span>
+                </TD>
+                <TD label="Order" align="right">
+                  <span className="tabular-nums">{level.order}</span>
+                </TD>
+                <TD label="Status">
+                  {level.isActive ? (
+                    <Badge tone="success" dot>
+                      In use
+                    </Badge>
+                  ) : (
+                    <Badge dot>Hidden</Badge>
+                  )}
+                </TD>
+                <TD label="Actions" align="right">
+                  <span className="inline-flex flex-wrap justify-end gap-2">
+                    <Link
+                      href={`/admin/levels/${level._id}/questions`}
+                      className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      Placement questions
+                    </Link>
+                    <Button size="sm" variant="secondary" onClick={() => setEditing({ level })}>
+                      Edit
+                    </Button>
+                  </span>
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      )}
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+      {editing && (
+        <DifficultyDialog
+          level={editing.level}
+          nextOrder={(levels?.length ?? 0) + 1}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null);
+            await load();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function DifficultyDialog({
+  level,
+  nextOrder,
+  onClose,
+  onSaved,
+}: {
+  level: LearnerLevel | null;
+  nextOrder: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const showError = useErrorDialog();
+  const [name, setName] = useState(level?.name ?? "");
+  const [description, setDescription] = useState(level?.description ?? "");
+  const [order, setOrder] = useState(String(level?.order ?? nextOrder));
+  const [isActive, setIsActive] = useState(level?.isActive ?? true);
+  const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
     setSaving(true);
-    const payload: CreateLevelPayload = {
-      name: form.name.trim(),
-      description: form.description.trim(),
-      order: parseInt(form.order, 10) || 1,
-      isActive: form.isActive,
-    };
     try {
-      if (editing) {
-        const updated = await updateLevel(editing._id, payload);
-        setLevels((prev) =>
-          prev.map((l) => (l._id === updated._id ? updated : l)).sort((a, b) => a.order - b.order)
-        );
-        toast.success("Level updated");
-      } else {
-        const created = await createLevel(payload);
-        setLevels((prev) => [...prev, created].sort((a, b) => a.order - b.order));
-        toast.success("Level created");
-      }
-      closeModal();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Save failed");
+      const payload = { name: name.trim(), description: description.trim(), order: Number.parseInt(order, 10) || 1, isActive };
+      if (level) await updateLevel(level._id, payload);
+      else await createLevel(payload);
+      toast.success(level ? "Difficulty saved" : "Difficulty created");
+      await onSaved();
+    } catch (error) {
+      showError({ title: "The difficulty wasn't saved", error });
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDelete(id: string) {
-    setDeletingId(id);
+  async function remove() {
+    if (!level) return;
+    setDeleting(true);
     try {
-      await deleteLevel(id);
-      setLevels((prev) => prev.filter((l) => l._id !== id));
-      toast.success("Level deleted");
-    } catch {
-      toast.error("Failed to delete level");
+      await deleteLevel(level._id);
+      toast.success("Difficulty deleted");
+      await onSaved();
+    } catch (error) {
+      setConfirmingDelete(false);
+      showError({ title: "The difficulty wasn't deleted", error });
     } finally {
-      setDeletingId(null);
-    }
-  }
-
-  async function handleToggleActive(level: LearnerLevel) {
-    try {
-      const updated = await updateLevel(level._id, { isActive: !level.isActive });
-      setLevels((prev) => prev.map((l) => (l._id === updated._id ? updated : l)));
-      toast.success(updated.isActive ? "Level activated" : "Level deactivated");
-    } catch {
-      toast.error("Failed to update level");
+      setDeleting(false);
     }
   }
 
   return (
-    <div className="space-y-8 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold font-satoshi text-white tracking-tight">Learner Levels</h1>
-          <p className="text-[#a1a1aa] text-sm mt-1 font-inter">
-            Define the progression tiers for learners on AI-BBL
-          </p>
+    <Dialog open onClose={onClose} title={level ? `Edit ${level.name}` : "New difficulty"}>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+          <Field label="Name" htmlFor="difficulty-name">
+            <Input id="difficulty-name" required placeholder="Beginner" value={name} onChange={(event) => setName(event.target.value)} />
+          </Field>
+          <Field label="Order" htmlFor="difficulty-order">
+            <Input id="difficulty-order" type="number" min={1} value={order} onChange={(event) => setOrder(event.target.value)} />
+          </Field>
         </div>
-        <button id="create-level-btn" onClick={openCreate} className="adm-btn-primary">
-          <PlusIcon />
-          New Level
-        </button>
-      </div>
+        <Field label="Description" htmlFor="difficulty-description">
+          <TextArea
+            id="difficulty-description"
+            required
+            rows={3}
+            placeholder="No experience needed."
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Field>
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />
+          <span>
+            <span className="block font-medium text-foreground">In use</span>
+            <span className="block text-muted-foreground">Hidden difficulties can&apos;t be chosen for new courses.</span>
+          </span>
+        </label>
 
-      {/* Table */}
-      <div className="adm-card">
-        {loading ? (
-          <div className="flex items-center justify-center py-24">
-            <Spinner />
+        {level && (
+          <div className="border-t border-border pt-4">
+            {confirmingDelete ? (
+              <div className="space-y-3 rounded-md bg-danger-soft p-4">
+                <p className="text-sm text-foreground">Delete this difficulty? Courses that use it must be moved to another one first.</p>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+                    Delete difficulty
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmingDelete(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                Delete difficulty
+              </Button>
+            )}
           </div>
-        ) : levels.length === 0 ? (
-          <EmptyState onAdd={openCreate} />
-        ) : (
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th className="w-12">Order</th>
-                <th>Name</th>
-                <th className="hidden md:table-cell">Description</th>
-                <th>Status</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {levels.map((level) => (
-                <tr key={level._id}>
-                  <td>
-                    <span className="w-8 h-8 rounded-lg bg-[#155EEF]/10 border border-[#155EEF]/20 text-[#155EEF] font-bold text-sm flex items-center justify-center">
-                      {level.order}
-                    </span>
-                  </td>
-                  <td>
-                    <p className="font-semibold text-white">{level.name}</p>
-                    <p className="text-slate-500 text-xs mt-0.5 md:hidden line-clamp-1">
-                      {level.description}
-                    </p>
-                  </td>
-                  <td className="hidden md:table-cell">
-                    <p className="text-[#a1a1aa] line-clamp-2 max-w-xs">{level.description}</p>
-                  </td>
-                  <td>
-                    <button
-                      onClick={() => handleToggleActive(level)}
-                      title={level.isActive ? "Click to deactivate" : "Click to activate"}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 ${
-                        level.isActive
-                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
-                          : "bg-slate-700/30 text-slate-400 border border-slate-700/50 hover:bg-emerald-500/10 hover:text-emerald-400 hover:border-emerald-500/20"
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${level.isActive ? "bg-emerald-400" : "bg-slate-500"}`} />
-                      {level.isActive ? "Active" : "Inactive"}
-                    </button>
-                  </td>
-                  <td>
-                    <div className="flex items-center justify-end gap-2">
-                      <Link
-                        href={`/admin/levels/${level._id}/questions`}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#155EEF] hover:text-white hover:bg-[#155EEF] transition-all duration-150 border border-[#155EEF]/20"
-                      >
-                        Questions
-                      </Link>
-                      <button
-                        onClick={() => openEdit(level)}
-                        className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-white hover:bg-white/10 transition-all duration-150"
-                        title="Edit"
-                      >
-                        <EditIcon />
-                      </button>
-                      <PopConfirm title="Delete Level?" description="This cannot be undone." onConfirm={() => handleDelete(level._id)}>
-                        <button
-                          disabled={deletingId === level._id}
-                          className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-red-400 hover:bg-red-500/10 transition-all duration-150 disabled:opacity-40"
-                          title="Delete"
-                        >
-                          {deletingId === level._id ? <Spinner size="sm" /> : <TrashIcon />}
-                        </button>
-                      </PopConfirm>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         )}
-      </div>
 
-      {/* Modal */}
-      {modalOpen && (
-        <Modal title={editing ? "Edit Level" : "New Learner Level"} onClose={closeModal}>
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <Field label="Level Name" required>
-              <input
-                id="level-name"
-                type="text"
-                placeholder="e.g. Beginner"
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                className="admin-input"
-                required
-              />
-            </Field>
-            <Field label="Description" required>
-              <textarea
-                id="level-description"
-                rows={3}
-                placeholder="Describe what learners at this level know..."
-                value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                className="admin-input resize-none"
-                required
-              />
-            </Field>
-            <Field label="Order">
-              <input
-                id="level-order"
-                type="number"
-                min={1}
-                value={form.order}
-                onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
-                className="admin-input w-24"
-              />
-              <p className="text-xs text-slate-500 mt-1">
-                Lower = displayed first (1 = Beginner)
-              </p>
-            </Field>
-            <div className="flex items-center gap-3">
-              <Toggle
-                checked={form.isActive}
-                onChange={(v) => setForm((f) => ({ ...f, isActive: v }))}
-                id="level-active"
-              />
-              <label htmlFor="level-active" className="text-sm text-slate-300 cursor-pointer">
-                Active
-              </label>
-            </div>
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="flex-1 py-2.5 rounded-xl border border-white/10 text-[#a1a1aa] text-sm font-medium hover:bg-white/5 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                id="level-submit-btn"
-                disabled={saving}
-                className="flex-1 py-2.5 rounded-xl bg-[#155EEF] hover:bg-[#1a6aff] text-white text-sm font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {saving && <Spinner size="sm" />}
-                {editing ? "Save Changes" : "Create Level"}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-    </div>
-  );
-}
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-[#101828]/80 backdrop-blur-sm"
-        onClick={onClose}
-      />
-      <div className="relative w-full max-w-md bg-[#101828] border border-white/10 rounded-2xl p-6 shadow-2xl animate-scale-in">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold text-white font-satoshi">{title}</h2>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-white hover:bg-white/5 transition-colors"
-          >
-            <CloseIcon />
-          </button>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving} disabled={!name.trim() || !description.trim()}>
+            {level ? "Save" : "Create"}
+          </Button>
         </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-        {label} {required && <span className="text-brand-400">*</span>}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function Toggle({
-  checked,
-  onChange,
-  id,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  id: string;
-}) {
-  return (
-    <button
-      type="button"
-      id={id}
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={`relative w-10 h-6 rounded-full transition-colors duration-200 focus:outline-none ${
-        checked ? "bg-[#155EEF]" : "bg-white/10"
-      }`}
-    >
-      <span
-        className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${
-          checked ? "translate-x-4" : "translate-x-0"
-        }`}
-      />
-    </button>
-  );
-}
-
-function EmptyState({ onAdd }: { onAdd: () => void }) {
-  return (
-    <div className="flex flex-col items-center justify-center py-24 space-y-4">
-      <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
-        <svg viewBox="0 0 24 24" className="w-8 h-8 text-[#a1a1aa]" fill="none" stroke="currentColor" strokeWidth={1.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
-        </svg>
-      </div>
-      <p className="text-[#a1a1aa] font-medium font-inter">No learner levels yet</p>
-      <button
-        onClick={onAdd}
-        className="text-sm text-[#155EEF] hover:text-[#1a6aff] font-medium transition-colors"
-      >
-        + Create your first level
-      </button>
-    </div>
-  );
-}
-
-function Spinner({ size = "md" }: { size?: "sm" | "md" }) {
-  const s = size === "sm" ? "w-4 h-4 border-2" : "w-8 h-8 border-2";
-  return (
-    <div
-      className={`${s} rounded-full border-white/20 border-t-[#155EEF] animate-spin`}
-    />
-  );
-}
-
-function PlusIcon() {
-  return (
-    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-    </svg>
-  );
-}
-function EditIcon() {
-  return (
-    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
-    </svg>
-  );
-}
-function TrashIcon() {
-  return (
-    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-    </svg>
-  );
-}
-function CloseIcon() {
-  return (
-    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-    </svg>
+      </form>
+    </Dialog>
   );
 }

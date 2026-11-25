@@ -1,79 +1,83 @@
 import Link from "next/link";
-import BrandLogo from "@/components/landing/BrandLogo";
+import { Logo } from "@/components/ui";
+import { siteConfig } from "@/lib/site-config";
 
-const FOOTER_LINKS = [
+const columns = [
   {
-    heading: "Platform",
+    heading: "Learn",
     links: [
-      { label: "Browse Courses", href: "/courses" },
-      { label: "Dashboard", href: "/dashboard" },
-      { label: "My Profile", href: "/profile" },
-      { label: "Payments", href: "/payments" },
+      { label: "How it works", href: "/#how-it-works" },
+      { label: "Features", href: "/#features" },
+      { label: "Courses", href: "/#courses" },
+      { label: "Questions", href: "/#faq" },
     ],
   },
   {
-    heading: "Company",
+    heading: "Account",
     links: [
-      { label: "About", href: "#" },
-      { label: "Blog", href: "#" },
-      { label: "Careers", href: "#" },
-      { label: "Contact", href: "mailto:hello@ai-bbl.com" },
-    ],
-  },
-  {
-    heading: "Legal",
-    links: [
-      { label: "Privacy Policy", href: "#" },
-      { label: "Terms of Service", href: "#" },
-      { label: "Cookie Policy", href: "#" },
+      { label: "Sign in", href: "/signin" },
+      { label: "Create account", href: "/signup" },
     ],
   },
 ];
 
 export default function Footer() {
-  return (
-    <footer className="bg-white border-t border-slate-200 pt-16 pb-10">
-      <div className="max-w-6xl mx-auto px-6">
-        {/* Top grid */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-10 mb-12">
-          {/* Brand column */}
-          <div className="col-span-2">
-            <BrandLogo className="mb-4" />
-            <p className="text-sm text-slate-500 leading-relaxed max-w-xs">
-              The AI-powered learning platform for students who want to build real, lasting skills.
-            </p>
-          </div>
+  const year = new Date().getFullYear();
+  const { termsUrl, privacyUrl } = siteConfig.legal;
 
-          {/* Link columns */}
-          {FOOTER_LINKS.map((col) => (
-            <div key={col.heading}>
-              <h4 className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-5">
-                {col.heading}
-              </h4>
-              <ul className="space-y-3">
-                {col.links.map(({ label, href }) => (
-                  <li key={label}>
-                    <Link
-                      href={href}
-                      className="text-sm text-slate-500 hover:text-slate-900 transition-colors duration-150"
-                    >
-                      {label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+  return (
+    <footer className="border-t border-border bg-surface">
+      <div className="page-width grid gap-10 py-12 sm:grid-cols-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+        <div className="sm:col-span-3 lg:col-span-1">
+          <Logo />
+          <p className="mt-4 max-w-xs text-sm text-muted-foreground">{siteConfig.description}</p>
         </div>
 
-        {/* Bottom bar */}
-        <div className="pt-8 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-slate-400">
-            &copy; {new Date().getFullYear()} AI-BBL. All rights reserved.
+        {columns.map((column) => (
+          <nav key={column.heading} aria-label={column.heading}>
+            <h2 className="text-sm font-semibold text-foreground">{column.heading}</h2>
+            <ul className="mt-4 space-y-3">
+              {column.links.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href} className="rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Contact</h2>
+          <a
+            href={`mailto:${siteConfig.contactEmail}`}
+            className="mt-4 inline-block rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {siteConfig.contactEmail}
+          </a>
+        </div>
+      </div>
+
+      <div className="border-t border-border">
+        <div className="page-width flex flex-col gap-3 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            &copy; {year} {siteConfig.name}
           </p>
-          <p className="text-xs text-slate-400">
-            Built for students who mean business.
-          </p>
+          {(termsUrl || privacyUrl) && (
+            <div className="flex gap-6">
+              {termsUrl && (
+                <Link href={termsUrl} className="hover:text-foreground">
+                  Terms
+                </Link>
+              )}
+              {privacyUrl && (
+                <Link href={privacyUrl} className="hover:text-foreground">
+                  Privacy
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </footer>

@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   const url = new URL(req.url);
   const levelId = url.searchParams.get("levelId");
-  const backendUrl = levelId ? `${BACKEND_URL}/courses?levelId=${levelId}` : `${BACKEND_URL}/courses`;
+  const backendUrl = levelId ? `${BACKEND_URL}/courses?levelId=${levelId}` : `${BACKEND_URL}/learner/courses`;
 
   const res = await fetch(backendUrl, {
     headers: { Authorization: `Bearer ${token}` },

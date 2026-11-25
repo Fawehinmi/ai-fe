@@ -1,719 +1,921 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  DragEndEvent,
-} from "@dnd-kit/core";
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  CardHeader,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  PageHeader,
+  PageLoader,
+  useErrorDialog,
+} from "@/components/ui";
+import { Dialog } from "@/components/ui/Dialog";
+import { BookOpen, ChevronLeft, Plus, Search } from "@/components/ui/icons";
+import { SelectInput } from "@/components/ui/SelectInput";
+import { TextArea } from "@/components/ui/TextArea";
+import { PeoplePicker } from "@/components/admin/PeoplePicker";
+import { personName } from "@/lib/api/cohorts";
 import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-  useSortable,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+  courseProgramme,
+  courseProgrammeLevelName,
+  deleteCourse,
+  difficultyName,
+  getCourse,
+  setCourseInstructors,
+  setCoursePlacement,
+  toggleCoursePublish,
+  updateCourse,
+  uploadCourseThumbnail,
+  type Course,
+} from "@/lib/api/courses";
+import { deleteLesson, getLessons, reorderLessons, type Lesson } from "@/lib/api/lessons";
+import { listProgrammes, type ProgrammeListItem } from "@/lib/api/programmes";
+import { createSection, deleteSection, getSections, reorderSections, updateSection, type Section } from "@/lib/api/sections";
+import { getStudentLevels, getStudentSkills, type Skill } from "@/lib/api/student";
+import { ROLES } from "@/lib/roles";
+import { formatMoney } from "@/lib/utils";
 
-import { getCourse, updateCourse, toggleCoursePublish, uploadCourseThumbnail, type Course } from "@/lib/api/courses";
-import {
-  getSections,
-  createSection,
-  updateSection,
-  deleteSection,
-  reorderSections,
-  type Section,
-} from "@/lib/api/sections";
-import {
-  getLessons,
-  createLesson,
-  updateLesson,
-  deleteLesson,
-  reorderLessons,
-  type Lesson,
-  type ContentType,
-} from "@/lib/api/lessons";
-import { getLevels, type LearnerLevel } from "@/lib/api/learner-levels";
-import { PopConfirm } from "@/components/PopConfirm";
+type Module = Section & { lessons: Lesson[] };
+
+const CONTENT_LABELS: Record<string, string> = { video: "Video", text: "Reading", file: "File" };
+
+function idsOf(items?: ({ _id: string } | string)[]): string[] {
+  return (items ?? []).map((item) => (typeof item === "string" ? item : item._id));
+}
 
 export default function CourseBuilderPage() {
-  const { courseId } = useParams() as { courseId: string };
-  const router = useRouter();
+  const { courseId } = useParams<{ courseId: string }>();
+  const showError = useErrorDialog();
 
   const [course, setCourse] = useState<Course | null>(null);
-  const [levels, setLevels] = useState<LearnerLevel[]>([]);
-  const [sections, setSections] = useState<Section[]>([]);
-  const [lessonsMap, setLessonsMap] = useState<Record<string, Lesson[]>>({});
-  const [loading, setLoading] = useState(true);
+  const [modules, setModules] = useState<Module[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [publishing, setPublishing] = useState(false);
 
-  // Course detail edit state
-  const [editingDetails, setEditingDetails] = useState(false);
-  const [detailForm, setDetailForm] = useState({
-    title: "",
-    description: "",
-    levelId: "",
-    order: "1",
-  });
-  const [thumbPreview, setThumbPreview] = useState("");
-  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [savingDetails, setSavingDetails] = useState(false);
-  const [togglingPublish, setTogglingPublish] = useState(false);
-
-  // New section form
-  const [newSectionTitle, setNewSectionTitle] = useState("");
-
-
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
-
-  useEffect(() => {
-    loadData();
+  const loadCourse = useCallback(async () => {
+    setCourse(await getCourse(courseId));
   }, [courseId]);
 
-  async function loadData() {
-    setLoading(true);
+  const loadModules = useCallback(async () => {
+    const sections = [...(await getSections(courseId))].sort((a, b) => a.order - b.order);
+    const lessons = await Promise.all(sections.map((section) => getLessons(section._id)));
+    setModules(sections.map((section, index) => ({ ...section, lessons: [...lessons[index]].sort((a, b) => a.order - b.order) })));
+  }, [courseId]);
+
+  const load = useCallback(async () => {
     try {
-      const [c, secs, allLevels] = await Promise.all([
-        getCourse(courseId),
-        getSections(courseId),
-        getLevels(),
-      ]);
-      setCourse(c);
-      setLevels(allLevels);
-      resetDetailForm(c);
-      setSections(secs);
-      const lMap: Record<string, Lesson[]> = {};
-      await Promise.all(
-        secs.map(async (sec) => {
-          lMap[sec._id] = await getLessons(sec._id);
-        })
-      );
-      setLessonsMap(lMap);
+      await Promise.all([loadCourse(), loadModules()]);
+      setFailed(false);
     } catch {
-      toast.error("Failed to load course details");
-      router.push("/admin/courses");
-    } finally {
-      setLoading(false);
+      setFailed(true);
     }
-  }
+  }, [loadCourse, loadModules]);
 
-  function resetDetailForm(c: Course) {
-    const lvlId =
-      typeof c.levelId === "object" && c.levelId !== null
-        ? (c.levelId as { _id: string })._id
-        : c.levelId;
-    setDetailForm({
-      title: c.title,
-      description: c.description ?? "",
-      levelId: lvlId,
-      order: String(c.order),
-    });
-    setThumbPreview(c.thumbnail ?? "");
-    setThumbnailFile(null);
-    setUploadProgress(0);
-  }
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  async function handleSaveDetails(e: React.FormEvent) {
-    e.preventDefault();
-    if (!course) return;
-    setSavingDetails(true);
-    setUploadProgress(0);
-    try {
-      if (thumbnailFile) {
-        await uploadCourseThumbnail(course._id, thumbnailFile, setUploadProgress);
-      }
-      
-      const updated = await updateCourse(course._id, {
-        title: detailForm.title.trim(),
-        description: detailForm.description.trim() || undefined,
-        levelId: detailForm.levelId,
-        order: parseInt(detailForm.order, 10) || course.order,
-      });
-      setCourse(updated);
-      setEditingDetails(false);
-      setThumbnailFile(null);
-      toast.success("Course details saved");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to save details");
-    } finally {
-      setSavingDetails(false);
-      setUploadProgress(0);
-    }
-  }
+  const back = (
+    <Link href="/admin/courses" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <ChevronLeft className="size-4" />
+      Courses
+    </Link>
+  );
 
-  async function handleTogglePublish() {
-    if (!course) return;
-    setTogglingPublish(true);
-    try {
-      const updated = await toggleCoursePublish(course._id);
-      setCourse(updated);
-      toast.success(updated.isPublished ? "Course published" : "Course unpublished");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Cannot publish course");
-    } finally {
-      setTogglingPublish(false);
-    }
-  }
-
-  // ─── Sections ─────────────────────────────────────────────────────────────────
-  async function handleCreateSection(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newSectionTitle.trim()) return;
-    try {
-      const sec = await createSection(courseId, {
-        title: newSectionTitle.trim(),
-        order: sections.length + 1,
-      });
-      setSections((prev) => [...prev, sec]);
-      setLessonsMap((prev) => ({ ...prev, [sec._id]: [] }));
-      setNewSectionTitle("");
-      toast.success("Section added");
-    } catch {
-      toast.error("Failed to add section");
-    }
-  }
-
-  async function handleEditSection(sec: Section, newTitle: string) {
-    if (!newTitle.trim() || newTitle === sec.title) return;
-    try {
-      const updated = await updateSection(sec._id, { title: newTitle.trim() });
-      setSections((prev) => prev.map((s) => (s._id === sec._id ? updated : s)));
-      toast.success("Section renamed");
-    } catch {
-      toast.error("Failed to rename section");
-    }
-  }
-
-  async function handleDeleteSection(secId: string) {
-    try {
-      await deleteSection(secId);
-      setSections((prev) => prev.filter((s) => s._id !== secId));
-      setLessonsMap((prev) => {
-        const copy = { ...prev };
-        delete copy[secId];
-        return copy;
-      });
-      toast.success("Section deleted");
-    } catch {
-      toast.error("Failed to delete section");
-    }
-  }
-
-  async function handleSectionDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = sections.findIndex((s) => s._id === active.id);
-    const newIndex = sections.findIndex((s) => s._id === over.id);
-    const reordered = arrayMove(sections, oldIndex, newIndex);
-    setSections(reordered);
-    const updates = reordered.map((s, idx) => ({ id: s._id, order: idx + 1 }));
-    try {
-      await reorderSections(courseId, updates);
-    } catch {
-      toast.error("Failed to save section order");
-      setSections(sections);
-    }
-  }
-
-  // ─── Lessons ──────────────────────────────────────────────────────────────────
-  async function handleRenameLesson(sectionId: string, lesson: Lesson, newTitle: string) {
-    if (!newTitle.trim() || newTitle === lesson.title) return;
-    try {
-      const updated = await updateLesson(lesson._id, { title: newTitle.trim() });
-      setLessonsMap((prev) => ({
-        ...prev,
-        [sectionId]: prev[sectionId].map((l) => (l._id === updated._id ? updated : l)),
-      }));
-    } catch {
-      toast.error("Failed to rename lesson");
-    }
-  }
-
-  async function handleDeleteLesson(sectionId: string, lessonId: string) {
-    try {
-      await deleteLesson(lessonId);
-      setLessonsMap((prev) => ({
-        ...prev,
-        [sectionId]: prev[sectionId].filter((l) => l._id !== lessonId),
-      }));
-      toast.success("Lesson deleted");
-    } catch {
-      toast.error("Failed to delete lesson");
-    }
-  }
-
-  async function handleLessonDragEnd(sectionId: string, event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const lsns = lessonsMap[sectionId];
-    const oldIndex = lsns.findIndex((l) => l._id === active.id);
-    const newIndex = lsns.findIndex((l) => l._id === over.id);
-    const reordered = arrayMove(lsns, oldIndex, newIndex);
-    setLessonsMap((prev) => ({ ...prev, [sectionId]: reordered }));
-    const updates = reordered.map((l, idx) => ({ id: l._id, order: idx + 1 }));
-    try {
-      await reorderLessons(sectionId, updates);
-    } catch {
-      toast.error("Failed to save lesson order");
-      setLessonsMap((prev) => ({ ...prev, [sectionId]: lsns }));
-    }
-  }
-
-  // ─── Stats ────────────────────────────────────────────────────────────────────
-  const totalLessons = Object.values(lessonsMap).reduce((acc, ls) => acc + ls.length, 0);
-  const publishedLessons = Object.values(lessonsMap)
-    .flat()
-    .filter((l) => l.isPublished).length;
-
-  if (loading || !course) {
+  if (failed) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-      </div>
+      <>
+        {back}
+        <Card>
+          <ErrorState title="This course didn't load" onRetry={load} />
+        </Card>
+      </>
+    );
+  }
+  if (!course || !modules) {
+    return (
+      <>
+        {back}
+        <PageLoader />
+      </>
     );
   }
 
-  const levelName =
-    typeof course.levelId === "object" && course.levelId !== null
-      ? (course.levelId as { name: string }).name
-      : "—";
+  const access = course.viewerAccess ?? "instructor";
+  const canManage = access === "admin" || access === "coordinator";
+  const isAdmin = access === "admin";
+  const programme = courseProgramme(course);
+  const levelName = courseProgrammeLevelName(course);
+
+  async function togglePublish() {
+    if (!course) return;
+    setPublishing(true);
+    try {
+      const updated = await toggleCoursePublish(course._id);
+      setCourse(updated);
+      toast.success(updated.isPublished ? "Course published" : "Course moved back to draft");
+    } catch (error) {
+      showError({ title: "The course's status wasn't changed", error });
+    } finally {
+      setPublishing(false);
+    }
+  }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-fade-in pb-16">
-      {/* Breadcrumb */}
-      <Link
-        href="/admin/courses"
-        className="text-sm font-medium text-slate-400 hover:text-white inline-flex items-center gap-1.5 transition-colors"
-      >
-        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-        Back to Courses
-      </Link>
+    <>
+      {back}
+      <PageHeader
+        title={course.title}
+        description={programme ? `${programme.title}${levelName ? `, ${levelName}` : ""}` : "Standalone course"}
+        actions={
+          <>
+            <ButtonLink href={`/courses/${course._id}`} variant="secondary">
+              View as learner
+            </ButtonLink>
+            {canManage && (
+              <Button variant={course.isPublished ? "secondary" : "primary"} loading={publishing} onClick={togglePublish}>
+                {course.isPublished ? "Unpublish" : "Publish"}
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {/* Course Details Card */}
-      <div className="bg-slate-900/60 border border-slate-800/60 rounded-2xl overflow-hidden">
-        {course.thumbnail && !editingDetails && (
-          <div className="relative h-36 w-full overflow-hidden">
-            <img src={course.thumbnail} alt={course.title} className="w-full h-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-900/90" />
-          </div>
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {course.isPublished ? (
+          <Badge tone="success" dot>
+            Published
+          </Badge>
+        ) : (
+          <Badge dot>Draft</Badge>
         )}
-        <div className="p-6">
-          {editingDetails ? (
-            <form onSubmit={handleSaveDetails} className="space-y-4">
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="text-lg font-bold text-white">Edit Course Details</h2>
-                <button
-                  type="button"
-                  onClick={() => { setEditingDetails(false); resetDetailForm(course); }}
-                  className="text-slate-400 hover:text-white text-sm transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
+        <Badge>{course.price > 0 ? formatMoney(course.price) : "Free"}</Badge>
+        {difficultyName(course) && <Badge>{difficultyName(course)}</Badge>}
+      </div>
 
-              {thumbPreview && (
-                <img src={thumbPreview} alt="preview" className="w-full h-32 object-cover rounded-xl border border-slate-700/60" onError={() => setThumbPreview("")} />
-              )}
-              <div>
-                <label className="form-label">Course Thumbnail</label>
-                <div className="flex flex-col gap-2">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        setThumbnailFile(file);
-                        setThumbPreview(URL.createObjectURL(file));
-                      }
-                    }}
-                    className="admin-input p-2"
-                  />
-                  {uploadProgress > 0 && uploadProgress < 100 && (
-                    <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-2">
-                      <div className="h-full bg-brand-500 transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
-                    </div>
-                  )}
-                </div>
-              </div>
+      {!canManage && (
+        <Alert tone="info" className="mb-6">
+          You can build this course&apos;s modules and lessons. An admin or the programme&apos;s coordinator sets the price and publishes
+          it.
+        </Alert>
+      )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="form-label">Title <span className="text-brand-400">*</span></label>
-                  <input type="text" value={detailForm.title} onChange={(e) => setDetailForm((f) => ({ ...f, title: e.target.value }))} className="admin-input" required />
-                </div>
-                <div>
-                  <label className="form-label">Level</label>
-                  <select value={detailForm.levelId} onChange={(e) => setDetailForm((f) => ({ ...f, levelId: e.target.value }))} className="admin-input">
-                    {levels.filter((l) => l.isActive).map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="form-label">Display Order</label>
-                  <input type="number" min={1} value={detailForm.order} onChange={(e) => setDetailForm((f) => ({ ...f, order: e.target.value }))} className="admin-input" />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="form-label">Description</label>
-                  <textarea rows={3} value={detailForm.description} onChange={(e) => setDetailForm((f) => ({ ...f, description: e.target.value }))} className="admin-input resize-none" />
-                </div>
-              </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <ModulesPanel courseId={course._id} modules={modules} onChange={loadModules} />
+        <div className="space-y-6">
+          <DetailsCard key={course._id} course={course} canManage={canManage} onSaved={setCourse} />
+          <PlacementCard course={course} canManage={canManage} isAdmin={isAdmin} onChanged={loadCourse} />
+          <InstructorsCard course={course} canManage={canManage} onChanged={loadCourse} />
+          {isAdmin && <DeleteCard course={course} />}
+        </div>
+      </div>
+    </>
+  );
+}
 
-              <div className="flex gap-3 pt-2">
-                <button type="submit" disabled={savingDetails} className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold transition-all disabled:opacity-50 flex items-center gap-2">
-                  {savingDetails && <Spinner size="sm" />} Save Changes
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="flex items-start justify-between gap-4 flex-wrap">
+// ---------------------------------------------------------------- Modules and lessons
+
+function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modules: Module[]; onChange: () => Promise<void> }) {
+  const showError = useErrorDialog();
+  const [dialog, setDialog] = useState<{ module: Section | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmLessonId, setConfirmLessonId] = useState<string | null>(null);
+
+  const nextWeek = useMemo(() => Math.max(0, ...modules.map((module) => module.weekNumber ?? 0)) + 1, [modules]);
+
+  async function run(action: () => Promise<unknown>, success: string, failure: string) {
+    setBusy(true);
+    try {
+      await action();
+      toast.success(success);
+      await onChange();
+    } catch (error) {
+      showError({ title: failure, error });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function moveModule(index: number, delta: number) {
+    const next = [...modules];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    run(
+      () => reorderSections(courseId, next.map((module, position) => ({ id: module._id, order: position + 1 }))),
+      "Order saved",
+      "The new order wasn't saved"
+    );
+  }
+
+  function moveLesson(module: Module, index: number, delta: number) {
+    const next = [...module.lessons];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    run(
+      () => reorderLessons(module._id, next.map((lesson, position) => ({ id: lesson._id, order: position + 1 }))),
+      "Order saved",
+      "The new order wasn't saved"
+    );
+  }
+
+  return (
+    <section aria-label="Modules" className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Modules</h2>
+          <p className="text-sm text-muted-foreground">Usually one module per teaching week.</p>
+        </div>
+        <Button size="sm" icon={<Plus />} onClick={() => setDialog({ module: null })}>
+          Add module
+        </Button>
+      </div>
+
+      {modules.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<BookOpen className="size-5" />}
+            title="No modules yet"
+            description="Add a module for each week, then add lessons, quizzes and files to it."
+            action={
+              <Button icon={<Plus />} onClick={() => setDialog({ module: null })}>
+                Add module
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        modules.map((module, moduleIndex) => (
+          <Card key={module._id} padding="none">
+            <div className="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
-                <div className="flex items-center gap-3 flex-wrap mb-1">
-                  <h1 className="text-2xl font-bold text-white tracking-tight truncate">{course.title}</h1>
-                  <span className={`shrink-0 px-2.5 py-0.5 rounded-full text-xs font-bold border ${course.isPublished ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/25" : "bg-slate-700/50 text-slate-400 border-slate-700"}`}>
-                    {course.isPublished ? "Published" : "Draft"}
-                  </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {module.weekNumber ? <Badge tone="primary">Week {module.weekNumber}</Badge> : null}
+                  <h3 className="font-semibold text-foreground">{module.title}</h3>
                 </div>
-                <div className="flex items-center gap-3 text-sm text-slate-400 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5">
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342M6.75 15a.75.75 0 100-1.5.75.75 0 000 1.5zm0 0v-3.675A55.378 55.378 0 0112 8.443m-7.007 11.55A5.981 5.981 0 006.75 15.75v-1.5" /></svg>
-                    {levelName}
-                  </span>
-                  <span>·</span>
-                  <span>{sections.length} sections</span>
-                  <span>·</span>
-                  <span>{publishedLessons}/{totalLessons} lessons published</span>
-                </div>
-                {course.description && <p className="text-slate-400 text-sm mt-2 max-w-xl">{course.description}</p>}
+                {module.description && <p className="mt-1 text-sm text-muted-foreground">{module.description}</p>}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button onClick={() => setEditingDetails(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-300 bg-slate-800/60 hover:bg-slate-700 border border-slate-700/50 transition-colors">
-                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
-                  Edit Details
-                </button>
-                <button onClick={handleTogglePublish} disabled={togglingPublish} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-50 ${course.isPublished ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 hover:bg-red-500/15 hover:text-red-400 hover:border-red-500/25" : "bg-brand-600 hover:bg-brand-500 text-white"}`}>
-                  {togglingPublish ? <Spinner size="sm" /> : null}
-                  {course.isPublished ? "Unpublish" : "Publish Course"}
-                </button>
+              <div className="flex shrink-0 flex-wrap gap-1">
+                <Button size="sm" variant="ghost" disabled={busy || moduleIndex === 0} onClick={() => moveModule(moduleIndex, -1)}>
+                  Move up
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || moduleIndex === modules.length - 1}
+                  onClick={() => moveModule(moduleIndex, 1)}
+                >
+                  Move down
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setDialog({ module })}>
+                  Edit
+                </Button>
               </div>
             </div>
+
+            {module.lessons.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-muted-foreground">No lessons in this module yet.</p>
+            ) : (
+              <ol className="divide-y divide-border">
+                {module.lessons.map((lesson, lessonIndex) => (
+                  <li key={lesson._id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <Link href={`/admin/lessons/${lesson._id}`} className="font-medium text-foreground hover:text-primary">
+                        {lesson.title}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{CONTENT_LABELS[lesson.contentType] ?? lesson.contentType}</span>
+                        {lesson.estimatedDuration ? <span>{lesson.estimatedDuration} min</span> : null}
+                        {lesson.isPublished ? <Badge tone="success">Published</Badge> : <Badge>Draft</Badge>}
+                        {lesson.isFree && <Badge tone="primary">Free preview</Badge>}
+                        {lesson.assessmentId && <Badge>Quiz</Badge>}
+                      </div>
+                    </div>
+                    {confirmLessonId === lesson._id ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Delete this lesson and its quiz?</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="text-danger"
+                          loading={busy}
+                          onClick={() => run(() => deleteLesson(lesson._id), "Lesson deleted", "The lesson wasn't deleted").then(() => setConfirmLessonId(null))}
+                        >
+                          Delete
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setConfirmLessonId(null)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex shrink-0 flex-wrap gap-1">
+                        <Button size="sm" variant="ghost" disabled={busy || lessonIndex === 0} onClick={() => moveLesson(module, lessonIndex, -1)}>
+                          Up
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy || lessonIndex === module.lessons.length - 1}
+                          onClick={() => moveLesson(module, lessonIndex, 1)}
+                        >
+                          Down
+                        </Button>
+                        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmLessonId(lesson._id)}>
+                          Delete
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            <div className="border-t border-border px-5 py-3">
+              <ButtonLink href={`/admin/courses/${courseId}/sections/${module._id}/lessons/new`} variant="ghost" size="sm" icon={<Plus />}>
+                Add lesson
+              </ButtonLink>
+            </div>
+          </Card>
+        ))
+      )}
+
+      {dialog && (
+        <ModuleDialog
+          courseId={courseId}
+          module={dialog.module}
+          suggestedWeek={nextWeek}
+          nextOrder={modules.length + 1}
+          onClose={() => setDialog(null)}
+          onSaved={async () => {
+            setDialog(null);
+            await onChange();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ModuleDialog({
+  courseId,
+  module,
+  suggestedWeek,
+  nextOrder,
+  onClose,
+  onSaved,
+}: {
+  courseId: string;
+  module: Section | null;
+  suggestedWeek: number;
+  nextOrder: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const showError = useErrorDialog();
+  const [title, setTitle] = useState(module?.title ?? "");
+  const [week, setWeek] = useState(module ? (module.weekNumber ? String(module.weekNumber) : "") : String(suggestedWeek));
+  const [description, setDescription] = useState(module?.description ?? "");
+  const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        description: description.trim(),
+        weekNumber: week ? Number.parseInt(week, 10) : null,
+      };
+      if (module) await updateSection(module._id, payload);
+      else await createSection(courseId, { ...payload, order: nextOrder });
+      toast.success(module ? "Module saved" : "Module added");
+      await onSaved();
+    } catch (error) {
+      showError({ title: module ? "The module wasn't saved" : "The module wasn't added", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!module) return;
+    setDeleting(true);
+    try {
+      await deleteSection(module._id);
+      toast.success("Module deleted");
+      await onSaved();
+    } catch (error) {
+      setConfirmingDelete(false);
+      showError({ title: "The module wasn't deleted", error });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={module ? "Edit module" : "Add module"}>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+          <Field label="Title" htmlFor="module-title">
+            <Input id="module-title" required placeholder="Getting started with Python" value={title} onChange={(event) => setTitle(event.target.value)} />
+          </Field>
+          <Field label="Week" htmlFor="module-week">
+            <Input id="module-week" type="number" min={1} placeholder="None" value={week} onChange={(event) => setWeek(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="What this module covers (optional)" htmlFor="module-description">
+          <TextArea id="module-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </Field>
+
+        {module && (
+          <div className="border-t border-border pt-4">
+            {confirmingDelete ? (
+              <div className="space-y-3 rounded-md bg-danger-soft p-4">
+                <p className="text-sm text-foreground">
+                  Delete this module? Its lessons, their quizzes and learners&apos; quiz attempts are deleted too.
+                </p>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+                    Delete module
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmingDelete(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                Delete module
+              </Button>
+            )}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving} disabled={!title.trim()}>
+            {module ? "Save module" : "Add module"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Course details
+
+function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage: boolean; onSaved: (course: Course) => void }) {
+  const showError = useErrorDialog();
+  const currentLevelId = typeof course.levelId === "string" ? course.levelId : (course.levelId?._id ?? "");
+  const [title, setTitle] = useState(course.title);
+  const [description, setDescription] = useState(course.description ?? "");
+  const [levelId, setLevelId] = useState(currentLevelId);
+  const [price, setPrice] = useState(String(course.price ?? 0));
+  const [programmeOnly, setProgrammeOnly] = useState(Boolean(course.programmeOnly));
+  const [required, setRequired] = useState(idsOf(course.requiredSkills));
+  const [granted, setGranted] = useState(idsOf(course.grantedSkills));
+  const [difficulties, setDifficulties] = useState<{ _id: string; name: string }[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [picking, setPicking] = useState<"required" | "granted" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+
+  useEffect(() => {
+    getStudentLevels()
+      .then(setDifficulties)
+      .catch(() => undefined);
+    getStudentSkills()
+      .then(setSkills)
+      .catch(() => undefined);
+  }, []);
+
+  const skillName = (id: string) => skills.find((skill) => skill._id === id)?.name ?? "Skill";
+  const difficultyOptions = difficulties.some((item) => item._id === currentLevelId) || !currentLevelId
+    ? difficulties
+    : [{ _id: currentLevelId, name: difficultyName(course) ?? "Current difficulty" }, ...difficulties];
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const updated = await updateCourse(course._id, {
+        title: title.trim(),
+        description: description.trim(),
+        levelId,
+        requiredSkills: required,
+        grantedSkills: granted,
+        ...(canManage ? { price: Math.max(0, Number(price) || 0), programmeOnly } : {}),
+      });
+      onSaved(updated);
+      toast.success("Course details saved");
+    } catch (error) {
+      showError({ title: "The course details weren't saved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploadProgress(0);
+    try {
+      const updated = await uploadCourseThumbnail(course._id, file, setUploadProgress);
+      onSaved(updated);
+      toast.success("Thumbnail uploaded");
+    } catch (error) {
+      showError({ title: "The thumbnail didn't upload", error });
+    } finally {
+      setUploadProgress(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Course details" />
+      <form onSubmit={save} className="mt-4 space-y-4">
+        <Field label="Title" htmlFor="details-title">
+          <Input id="details-title" required value={title} onChange={(event) => setTitle(event.target.value)} />
+        </Field>
+        <Field label="Description" htmlFor="details-description">
+          <TextArea id="details-description" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </Field>
+        <Field label="Difficulty" htmlFor="details-difficulty">
+          <SelectInput id="details-difficulty" value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+            {difficultyOptions.map((difficulty) => (
+              <option key={difficulty._id} value={difficulty._id}>
+                {difficulty.name}
+              </option>
+            ))}
+          </SelectInput>
+        </Field>
+        {canManage ? (
+          <Field label="Price in naira (0 for free)" htmlFor="details-price">
+            <Input id="details-price" type="number" min={0} value={price} onChange={(event) => setPrice(event.target.value)} />
+          </Field>
+        ) : (
+          <p className="text-sm text-muted-foreground">Price: {course.price > 0 ? formatMoney(course.price) : "Free"}</p>
+        )}
+        {canManage && courseProgramme(course) && (
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={programmeOnly} onChange={(event) => setProgrammeOnly(event.target.checked)} />
+            <span>
+              <span className="block font-medium text-foreground">Programme students only</span>
+              <span className="block text-muted-foreground">When on, this course can&apos;t be bought on its own.</span>
+            </span>
+          </label>
+        )}
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Skills needed first</p>
+          <p className="text-xs text-muted-foreground">Learners need these to enrol on their own. Programme students are not blocked.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {required.length ? required.map((id) => <Badge key={id}>{skillName(id)}</Badge>) : <span className="text-sm text-muted-foreground">None</span>}
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("required")}>
+            Choose skills needed
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Skills learners gain</p>
+          <div className="flex flex-wrap gap-1.5">
+            {granted.length ? (
+              granted.map((id) => (
+                <Badge key={id} tone="success">
+                  {skillName(id)}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-sm text-muted-foreground">None</span>
+            )}
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("granted")}>
+            Choose skills gained
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">Thumbnail</p>
+          {course.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={course.thumbnail} alt="" className="aspect-video w-full rounded-md border border-border object-cover" />
+          ) : (
+            <p className="text-sm text-muted-foreground">No thumbnail yet.</p>
+          )}
+          {uploadProgress !== null ? (
+            <p className="text-sm text-muted-foreground">Uploading {uploadProgress}%</p>
+          ) : (
+            <label className="inline-flex h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+              <input type="file" accept="image/*" className="sr-only" onChange={upload} />
+              {course.thumbnail ? "Replace image" : "Upload image"}
+            </label>
           )}
         </div>
-      </div>
 
-      {/* Curriculum Builder */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-white">Curriculum</h2>
-          <span className="text-xs text-slate-500 font-medium">Drag to reorder sections &amp; lessons</span>
+        <Button type="submit" fullWidth loading={saving} disabled={!title.trim() || !levelId}>
+          Save details
+        </Button>
+      </form>
+
+      {picking && (
+        <SkillsDialog
+          title={picking === "required" ? "Skills needed first" : "Skills learners gain"}
+          skills={skills}
+          selected={picking === "required" ? required : granted}
+          onClose={() => setPicking(null)}
+          onApply={(ids) => {
+            if (picking === "required") setRequired(ids);
+            else setGranted(ids);
+            setPicking(null);
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+function SkillsDialog({
+  title,
+  skills,
+  selected,
+  onClose,
+  onApply,
+}: {
+  title: string;
+  skills: Skill[];
+  selected: string[];
+  onClose: () => void;
+  onApply: (ids: string[]) => void;
+}) {
+  const [chosen, setChosen] = useState<string[]>(selected);
+  const [query, setQuery] = useState("");
+
+  const groups = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    const map = new Map<string, Skill[]>();
+    for (const skill of skills) {
+      if (term && !skill.name.toLowerCase().includes(term)) continue;
+      const group = skill.category || "General";
+      map.set(group, [...(map.get(group) ?? []), skill]);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [skills, query]);
+
+  function toggle(id: string) {
+    setChosen((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={title}>
+      <div className="space-y-4">
+        <Input
+          type="search"
+          aria-label="Search skills"
+          placeholder="Search skills"
+          icon={<Search />}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <div className="max-h-80 space-y-4 overflow-y-auto">
+          {groups.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No skills match.</p>}
+          {groups.map(([group, list]) => (
+            <fieldset key={group}>
+              <legend className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{group}</legend>
+              <div className="space-y-1.5">
+                {list.map((skill) => (
+                  <label
+                    key={skill._id}
+                    className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-sm hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
+                  >
+                    <input type="checkbox" className="size-4" checked={chosen.includes(skill._id)} onChange={() => toggle(skill._id)} />
+                    <span className="text-foreground">{skill.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
         </div>
-
-        <div className="space-y-4">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSectionDragEnd}>
-            <SortableContext items={sections.map((s) => s._id)} strategy={verticalListSortingStrategy}>
-              {sections.length === 0 ? (
-                <div className="py-12 flex flex-col items-center justify-center text-center border-2 border-dashed border-slate-800 rounded-2xl">
-                  <svg className="w-10 h-10 text-slate-700 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                  <p className="text-slate-400 font-medium text-sm">No sections yet</p>
-                  <p className="text-slate-600 text-xs mt-1">Add your first section below to start building</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {sections.map((sec) => (
-                    <SortableSectionItem
-                      key={sec._id}
-                      section={sec}
-                      lessons={lessonsMap[sec._id] || []}
-                      onRename={(newTitle) => handleEditSection(sec, newTitle)}
-                      onDelete={() => handleDeleteSection(sec._id)}
-                      onOpenCreateLesson={() => router.push(`/admin/courses/${courseId}/sections/${sec._id}/lessons/new`)}
-                      onRenameLesson={(lesson, newTitle) => handleRenameLesson(sec._id, lesson, newTitle)}
-                      onDeleteLesson={(lessonId) => handleDeleteLesson(sec._id, lessonId)}
-                      onLessonDragEnd={(e) => handleLessonDragEnd(sec._id, e)}
-                    />
-                  ))}
-                </div>
-              )}
-            </SortableContext>
-          </DndContext>
-
-          {/* Add Section Form */}
-          <div className="pt-4 border-t border-slate-800/60">
-            <form onSubmit={handleCreateSection} className="flex gap-3">
-              <input
-                type="text"
-                value={newSectionTitle}
-                onChange={(e) => setNewSectionTitle(e.target.value)}
-                placeholder="New section title (e.g. Introduction, Chapter 1...)"
-                className="admin-input flex-1"
-              />
-              <button
-                type="submit"
-                disabled={!newSectionTitle.trim()}
-                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 whitespace-nowrap"
-              >
-                + Add Section
-              </button>
-            </form>
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+          <span className="text-sm text-muted-foreground">{chosen.length} selected</span>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={() => onApply(chosen)}>Apply</Button>
           </div>
         </div>
+        <p className="text-xs text-muted-foreground">Changes are saved when you press Save details.</p>
       </div>
-
-
-    </div>
+    </Dialog>
   );
 }
 
-// ─── SortableSectionItem ──────────────────────────────────────────────────────
+// ---------------------------------------------------------------- Programme placement
 
-function SortableSectionItem({
-  section,
-  lessons,
-  onRename,
-  onDelete,
-  onOpenCreateLesson,
-  onRenameLesson,
-  onDeleteLesson,
-  onLessonDragEnd,
+function PlacementCard({
+  course,
+  canManage,
+  isAdmin,
+  onChanged,
 }: {
-  section: Section;
-  lessons: Lesson[];
-  onRename: (title: string) => void;
-  onDelete: () => void;
-  onOpenCreateLesson: () => void;
-  onRenameLesson: (lesson: Lesson, newTitle: string) => void;
-  onDeleteLesson: (id: string) => void;
-  onLessonDragEnd: (e: DragEndEvent) => void;
+  course: Course;
+  canManage: boolean;
+  isAdmin: boolean;
+  onChanged: () => Promise<void>;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: section._id,
-  });
-  const style = { transform: CSS.Transform.toString(transform), transition };
+  const router = useRouter();
+  const showError = useErrorDialog();
+  const current = courseProgramme(course);
+  const [programmes, setProgrammes] = useState<ProgrammeListItem[] | null>(null);
+  const [programmeId, setProgrammeId] = useState(current?._id ?? "");
+  const [levelId, setLevelId] = useState(course.programmeLevelId ?? "");
+  const [saving, setSaving] = useState(false);
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState(section.title);
+  useEffect(() => {
+    if (canManage) {
+      listProgrammes()
+        .then(setProgrammes)
+        .catch(() => setProgrammes([]));
+    }
+  }, [canManage]);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
+  const selected = programmes?.find((item) => item._id === programmeId);
+  const levels = [...(selected?.levels ?? (programmeId === current?._id ? current?.levels : []) ?? [])].sort((a, b) => a.order - b.order);
+  const changed = programmeId !== (current?._id ?? "") || levelId !== (course.programmeLevelId ?? "");
+
+  async function save() {
+    setSaving(true);
+    try {
+      await setCoursePlacement(course._id, {
+        programmeId: programmeId || null,
+        programmeLevelId: programmeId && levelId ? levelId : null,
+      });
+      toast.success(programmeId ? "Course placed in the programme" : "Course is now standalone");
+      // A coordinator who makes the course standalone no longer manages it
+      if (!isAdmin && !programmeId) router.push("/admin/courses");
+      else await onChanged();
+    } catch (error) {
+      showError({ title: "The course wasn't moved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`bg-slate-900/60 border rounded-2xl overflow-hidden transition-shadow ${
-        isDragging ? "border-brand-500 shadow-2xl shadow-brand-500/20 z-10 relative opacity-90" : "border-slate-800/60"
-      }`}
-    >
-      <div className="flex items-center gap-3 px-4 py-3 bg-slate-800/30 border-b border-slate-800/60 group">
-        <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing hover:text-white text-slate-500 p-1 shrink-0">
-          <DragHandleIcon />
-        </div>
-
-        {isEditing ? (
-          <form
-            className="flex-1 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              onRename(editTitle);
-              setIsEditing(false);
-            }}
-          >
-            <input
-              autoFocus
-              type="text"
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              onBlur={() => { onRename(editTitle); setIsEditing(false); }}
-              className="admin-input flex-1 !py-1 !text-sm"
-            />
-            <button type="submit" className="text-brand-400 text-sm font-semibold px-2">Save</button>
-          </form>
-        ) : (
-          <h3
-            className="flex-1 font-bold text-white text-sm tracking-tight cursor-text"
-            onDoubleClick={() => setIsEditing(true)}
-          >
-            {section.title}
-          </h3>
-        )}
-
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-          <span className="text-xs text-slate-500 mr-1">{lessons.length} lessons</span>
-          <button
-            onClick={() => { setEditTitle(section.title); setIsEditing(true); }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
-            title="Rename section"
-          >
-            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-          </button>
-          <PopConfirm title="Delete Section?" description="All lessons in this section will be permanently removed." onConfirm={onDelete}>
-            <button className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete section">
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-            </button>
-          </PopConfirm>
-        </div>
-      </div>
-
-      <div className="p-3 space-y-2">
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onLessonDragEnd}>
-          <SortableContext items={lessons.map((l) => l._id)} strategy={verticalListSortingStrategy}>
-            <div className="space-y-1.5">
-              {lessons.map((lesson) => (
-                <SortableLessonItem
-                  key={lesson._id}
-                  lesson={lesson}
-                  onRename={(newTitle) => onRenameLesson(lesson, newTitle)}
-                  onDelete={() => onDeleteLesson(lesson._id)}
-                />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
-
-        <button
-          onClick={onOpenCreateLesson}
-          className="w-full py-2 mt-1 border border-dashed border-slate-800 hover:border-brand-500/50 hover:bg-brand-500/5 rounded-xl flex items-center justify-center gap-2 text-xs font-medium text-slate-500 hover:text-brand-400 transition-all duration-200"
-        >
-          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-          Add Lesson
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ─── SortableLessonItem ───────────────────────────────────────────────────────
-
-function SortableLessonItem({
-  lesson,
-  onRename,
-  onDelete,
-}: {
-  lesson: Lesson;
-  onRename: (title: string) => void;
-  onDelete: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: lesson._id,
-  });
-  const style = { transform: CSS.Transform.toString(transform), transition };
-
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState(lesson.title);
-
-  const typeIcon: Record<ContentType, string> = {
-    video: "📹",
-    text: "📄",
-    file: "📎",
-  };
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border group transition-all ${
-        isDragging
-          ? "border-brand-500 shadow-lg z-10 relative bg-slate-800"
-          : "border-slate-800/60 bg-slate-950/60 hover:border-slate-700/60 hover:bg-slate-900/60"
-      }`}
-    >
-      <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing text-slate-600 hover:text-slate-400 shrink-0">
-        <DragHandleIcon />
-      </div>
-
-      <span className="text-base shrink-0">{typeIcon[lesson.contentType]}</span>
-
-      <div className="flex-1 min-w-0">
-        {isEditing ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onRename(editTitle);
-              setIsEditing(false);
-            }}
-          >
-            <input
-              autoFocus
-              type="text"
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              onBlur={() => { onRename(editTitle); setIsEditing(false); }}
-              className="admin-input !py-0.5 !text-sm w-full"
-            />
-          </form>
-        ) : (
-          <div className="flex items-center gap-2 min-w-0">
-            <Link
-              href={`/admin/lessons/${lesson._id}`}
-              className="text-sm font-semibold text-white hover:text-brand-400 transition-colors truncate"
+    <Card>
+      <CardHeader title="Programme" />
+      {!canManage ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {current ? `${current.title}${courseProgrammeLevelName(course) ? `, ${courseProgrammeLevelName(course)}` : ""}` : "Standalone course"}
+        </p>
+      ) : !programmes ? (
+        <p className="mt-3 text-sm text-muted-foreground">Loading programmes</p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <Field label="Programme" htmlFor="placement-programme">
+            <SelectInput
+              id="placement-programme"
+              value={programmeId}
+              onChange={(event) => {
+                setProgrammeId(event.target.value);
+                setLevelId("");
+              }}
             >
-              {lesson.title}
-            </Link>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {lesson.isPublished ? (
-                <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-500">Live</span>
-              ) : (
-                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-600">Draft</span>
-              )}
-              {lesson.isFree && (
-                <span className="text-[9px] font-bold uppercase tracking-wider text-amber-500 bg-amber-500/10 px-1 py-0.5 rounded">Free</span>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-        <button
-          onClick={() => { setEditTitle(lesson.title); setIsEditing(true); }}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-slate-700 transition-colors"
-          title="Rename lesson"
-        >
-          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-        </button>
-        <Link
-          href={`/admin/lessons/${lesson._id}`}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-brand-400 hover:bg-brand-500/10 transition-colors"
-          title="Edit content"
-        >
-          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>
-        </Link>
-        <PopConfirm title="Delete Lesson?" onConfirm={onDelete}>
-          <button className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete lesson">
-            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-          </button>
-        </PopConfirm>
-      </div>
-    </div>
+              <option value="">Standalone course</option>
+              {programmes.map((programme) => (
+                <option key={programme._id} value={programme._id}>
+                  {programme.title}
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
+          {programmeId && levels.length > 0 && (
+            <Field label="Level" htmlFor="placement-level">
+              <SelectInput id="placement-level" value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+                <option value="">No level</option>
+                {levels.map((level) => (
+                  <option key={level._id} value={level._id}>
+                    {level.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+          )}
+          <Button fullWidth variant="secondary" loading={saving} disabled={!changed} onClick={save}>
+            Save placement
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
 
-function DragHandleIcon() {
+// ---------------------------------------------------------------- Instructors
+
+function InstructorsCard({ course, canManage, onChanged }: { course: Course; canManage: boolean; onChanged: () => Promise<void> }) {
+  const [picking, setPicking] = useState(false);
+  const instructors = course.instructors ?? [];
+
+  async function save(ids: string[]) {
+    await setCourseInstructors(course._id, ids);
+    toast.success("Instructors saved");
+    setPicking(false);
+    await onChanged();
+  }
+
   return (
-    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-      <circle cx="9" cy="5" r="1" /><circle cx="9" cy="12" r="1" /><circle cx="9" cy="19" r="1" />
-      <circle cx="15" cy="5" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="15" cy="19" r="1" />
-    </svg>
+    <Card>
+      <CardHeader title="Instructors" />
+      {instructors.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">No instructors yet.</p>
+      ) : (
+        <ul className="mt-3 space-y-1.5">
+          {instructors.map((person) => (
+            <li key={typeof person === "string" ? person : person._id} className="text-sm text-foreground">
+              {personName(person)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canManage && (
+        <Button className="mt-4" fullWidth variant="secondary" onClick={() => setPicking(true)}>
+          Choose instructors
+        </Button>
+      )}
+      {picking && (
+        <PeoplePicker
+          role={ROLES.INSTRUCTOR}
+          title="Course instructors"
+          description="Instructors can build this course's content and, later, grade its learners."
+          initialIds={idsOf(instructors as ({ _id: string } | string)[])}
+          onClose={() => setPicking(false)}
+          onSave={save}
+        />
+      )}
+    </Card>
   );
 }
 
-function Spinner({ size = "md" }: { size?: "sm" | "md" }) {
-  const s = size === "sm" ? "w-4 h-4 border-2" : "w-8 h-8 border-2";
-  return <div className={`${s} rounded-full border-slate-600 border-t-brand-500 animate-spin`} />;
-}
+// ---------------------------------------------------------------- Delete
 
-function CloseIcon() {
-  return <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>;
+function DeleteCard({ course }: { course: Course }) {
+  const router = useRouter();
+  const showError = useErrorDialog();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await deleteCourse(course._id);
+      toast.success("Course deleted");
+      router.push("/admin/courses");
+    } catch (error) {
+      setConfirming(false);
+      showError({ title: "The course wasn't deleted", error });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Delete course" />
+      <p className="mt-3 text-sm text-muted-foreground">
+        Deletes the course with all its modules, lessons and quizzes. Courses with enrolled learners can&apos;t be deleted; unpublish
+        them instead.
+      </p>
+      {confirming ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+            Yes, delete it
+          </Button>
+          <Button variant="ghost" onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <Button className="mt-4" variant="ghost" fullWidth onClick={() => setConfirming(true)}>
+          <span className="text-danger">Delete course</span>
+        </Button>
+      )}
+    </Card>
+  );
 }

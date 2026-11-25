@@ -1,11 +1,13 @@
+import { request } from "./http";
+
 export interface Reward {
   _id: string;
   userId: string;
-  type: 'referral' | 'daily_login';
+  type: "referral" | "daily_login";
   amount: number;
   description: string;
   referredUserId?: { _id: string; firstName?: string; lastName?: string; email: string } | string;
-  status: 'pending' | 'credited';
+  status: "pending" | "credited";
   createdAt: string;
 }
 
@@ -15,13 +17,7 @@ export interface RewardSummary {
   rewards: Reward[];
 }
 
-export async function getMyRewards(): Promise<RewardSummary> {
-  const res = await fetch('/api/student/rewards');
-  if (!res.ok) throw new Error('Failed to fetch rewards');
-  return res.json();
-}
-
-export async function getMyProfile(): Promise<{
+export interface MyProfile {
   referralCode: string | null;
   referralLink: string | null;
   user: {
@@ -34,8 +30,12 @@ export async function getMyProfile(): Promise<{
     lastStreakDate?: string | null;
   };
   rewardSummary: RewardSummary;
-}> {
-  const res = await fetch('/api/student/profile');
-  if (!res.ok) throw new Error('Failed to fetch profile');
-  return res.json();
+}
+
+export function getMyRewards(): Promise<RewardSummary> {
+  return request<RewardSummary>("/api/student/rewards", undefined, "Rewards couldn't be loaded.");
+}
+
+export function getMyProfile(): Promise<MyProfile> {
+  return request<MyProfile>("/api/student/profile", undefined, "Your profile couldn't be loaded.");
 }

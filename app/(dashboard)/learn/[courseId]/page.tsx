@@ -1,354 +1,292 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from 'next/dynamic';
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-
-const MDViewer = dynamic(() => import("@uiw/react-md-editor").then(mod => mod.default.Markdown), {
-  ssr: false,
-});
-import { 
-  getStudentCourse, 
-  getMyEnrollment, 
+import { Alert, Button, ButtonLink, Card, EmptyState, ErrorState, PageLoader, useErrorDialog } from "@/components/ui";
+import { Dialog } from "@/components/ui/Dialog";
+import { CheckCircle } from "@/components/ui/icons";
+import { Lock } from "@/components/ui/icons-extra";
+import { CourseOutline, type OutlineModule } from "@/components/learn/CourseOutline";
+import { LessonContent } from "@/components/learn/LessonContent";
+import { LessonQuiz } from "@/components/learn/LessonQuiz";
+import { listCourseActivities, type LearnerActivityListItem } from "@/lib/api/learner-activities";
+import { CONTENT_TYPE_LABELS, type Lesson } from "@/lib/api/lessons";
+import {
+  getMyEnrollment,
+  getStudentCourse,
   getStudentCourseSections,
   getStudentSectionLessons,
   markLessonComplete,
   verifyEnrollment,
-  type Course, 
-  type Enrollment 
+  type Course,
+  type Enrollment,
 } from "@/lib/api/student";
 
-export default function LearnPage({ params }: { params: Promise<{ courseId: string }> }) {
-  const { courseId } = use(params);
-  const router = useRouter();
-  const searchParams = useSearchParams();
+function formatOpening(date: string): string {
+  return new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long" }).format(new Date(date));
+}
 
+export default function LearnPage() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <Learn />
+    </Suspense>
+  );
+}
+
+function Learn() {
+  const { courseId } = useParams<{ courseId: string }>();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const showError = useErrorDialog();
+
+  const reference = searchParams.get("reference") ?? searchParams.get("trxref");
+  const requestedLesson = searchParams.get("lesson");
+
+  const [confirming, setConfirming] = useState(Boolean(reference));
   const [course, setCourse] = useState<Course | null>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
-  const [sections, setSections] = useState<any[]>([]);
-  const [lessonsMap, setLessonsMap] = useState<Record<string, any[]>>({});
-  
-  const [activeLesson, setActiveLesson] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [marking, setMarking] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+  const [modules, setModules] = useState<OutlineModule[] | null>(null);
+  const [activities, setActivities] = useState<LearnerActivityListItem[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [currentId, setCurrentId] = useState<string | null>(requestedLesson);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [completing, setCompleting] = useState(false);
 
+  // Coming back from Paystack after buying the course
   useEffect(() => {
-    const reference = searchParams.get("reference") || searchParams.get("trxref");
-    if (reference) {
-      handlePaymentCallback(reference);
-    } else {
-      loadData();
+    if (!reference) return;
+    verifyEnrollment(courseId, reference)
+      .then(() => toast.success("Payment confirmed. You're enrolled."))
+      .catch((error) => showError({ title: "Your payment couldn't be confirmed", error }))
+      .finally(() => {
+        setConfirming(false);
+        router.replace(`/learn/${courseId}`);
+      });
+  }, [reference, courseId, router, showError]);
+
+  const load = useCallback(async () => {
+    try {
+      const [courseData, enrollmentData, sections, activityList] = await Promise.all([
+        getStudentCourse(courseId),
+        getMyEnrollment(courseId),
+        getStudentCourseSections(courseId),
+        listCourseActivities(courseId),
+      ]);
+      const sorted = [...sections].sort((a: any, b: any) => a.order - b.order);
+      const lessonLists = await Promise.all(sorted.map((section: any) => getStudentSectionLessons(section._id)));
+      const built: OutlineModule[] = sorted
+        .map((section: any, index: number) => ({
+          _id: section._id,
+          title: section.title,
+          weekNumber: section.weekNumber ?? null,
+          lessons: [...(lessonLists[index] as Lesson[])].sort((a, b) => a.order - b.order),
+        }))
+        .filter((module) => module.lessons.length > 0 || activityList.some((activity) => activity.sectionId === module._id));
+
+      setCourse(courseData);
+      setEnrollment(enrollmentData);
+      setModules(built);
+      setActivities(activityList);
+      setFailed(false);
+
+      const done = new Set((enrollmentData?.completedLessons ?? []).map(String));
+      const all = built.flatMap((module) => module.lessons);
+      setCurrentId((current) => current ?? (all.find((lesson) => !done.has(lesson._id)) ?? all[0])?._id ?? null);
+    } catch {
+      setFailed(true);
     }
   }, [courseId]);
 
-  async function handlePaymentCallback(reference: string) {
-    setVerifying(true);
+  useEffect(() => {
+    if (!confirming) load();
+  }, [load, confirming]);
+
+  const lessons = useMemo(() => (modules ?? []).flatMap((module) => module.lessons), [modules]);
+  const completed = useMemo(() => new Set((enrollment?.completedLessons ?? []).map(String)), [enrollment]);
+  const index = lessons.findIndex((lesson) => lesson._id === currentId);
+  const lesson = index >= 0 ? lessons[index] : null;
+  const module = modules?.find((item) => item.lessons.some((entry) => entry._id === currentId)) ?? null;
+  const previous = index > 0 ? lessons[index - 1] : null;
+  const next = index >= 0 && index < lessons.length - 1 ? lessons[index + 1] : null;
+
+  function select(lessonId: string) {
+    setCurrentId(lessonId);
+    setOutlineOpen(false);
+    router.replace(`/learn/${courseId}?lesson=${lessonId}`, { scroll: false });
+    window.scrollTo({ top: 0 });
+  }
+
+  async function complete() {
+    if (!lesson) return;
+    setCompleting(true);
     try {
-      await verifyEnrollment(courseId, reference);
-      toast.success("Payment confirmed! Welcome to the course.");
-      // Clean URL then load course data
-      router.replace(`/learn/${courseId}`);
-      await loadData();
-    } catch (err: any) {
-      toast.error(err.message || "Payment verification failed");
-      router.push(`/courses/${courseId}`);
+      setEnrollment(await markLessonComplete(courseId, lesson._id));
+      toast.success("Lesson complete");
+      if (next) select(next._id);
+    } catch (error) {
+      showError({ title: "This lesson can't be completed yet", error });
     } finally {
-      setVerifying(false);
+      setCompleting(false);
     }
   }
 
-  async function loadData() {
-    setLoading(true);
-    try {
-      const [cData, enrData, secData] = await Promise.all([
-        getStudentCourse(courseId),
-        getMyEnrollment(courseId),
-        getStudentCourseSections(courseId)
-      ]);
-
-      if (!enrData) {
-        toast.error("You must enroll in this course first.");
-        router.push(`/courses/${courseId}`);
-        return;
-      }
-
-      setCourse(cData);
-      setEnrollment(enrData);
-      setSections(secData);
-
-      let firstLesson: any = null;
-
-      if (secData.length > 0) {
-        const lPromises = secData.map(s => getStudentSectionLessons(s._id).catch(() => []));
-        const lResults = await Promise.all(lPromises);
-        const lMap: Record<string, any[]> = {};
-        secData.forEach((s, i) => {
-          lMap[s._id] = lResults[i];
-          if (!firstLesson && lResults[i].length > 0) {
-            firstLesson = lResults[i][0];
-          }
-        });
-        setLessonsMap(lMap);
-      }
-
-      // Do not automatically select the first lesson
-      // User must explicitly select a lesson to watch it
-      // if (firstLesson) {
-      //   setActiveLesson(firstLesson);
-      // }
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to load learning environment");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function getNextLesson(): any | null {
-    if (!activeLesson) return null;
-    
-    for (let sIdx = 0; sIdx < sections.length; sIdx++) {
-      const section = sections[sIdx];
-      const lessons = lessonsMap[section._id] || [];
-      const lIdx = lessons.findIndex(l => l._id === activeLesson._id);
-      
-      if (lIdx !== -1) {
-        if (lIdx < lessons.length - 1) {
-          return lessons[lIdx + 1];
-        } else {
-          for (let nextSIdx = sIdx + 1; nextSIdx < sections.length; nextSIdx++) {
-            const nextSection = sections[nextSIdx];
-            const nextLessons = lessonsMap[nextSection._id] || [];
-            if (nextLessons.length > 0) {
-              return nextLessons[0];
-            }
-          }
-          return null;
-        }
-      }
-    }
-    return null;
-  }
-
-  async function handleMarkComplete() {
-    if (!activeLesson || !enrollment) return;
-    setMarking(true);
-    try {
-      const updated = await markLessonComplete(courseId, activeLesson._id);
-      setEnrollment(updated);
-      toast.success("Lesson completed!");
-
-      const nextLesson = getNextLesson();
-      if (nextLesson) {
-        setActiveLesson(nextLesson);
-      }
-    } catch (err) {
-      toast.error("Failed to update progress");
-    } finally {
-      setMarking(false);
-    }
-  }
-
-  if (verifying) {
+  if (confirming) return <PageLoader label="Confirming your payment" />;
+  if (failed) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 h-[calc(100vh-8rem)] gap-4">
-        <div className="w-10 h-10 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-        <p className="text-slate-400 text-sm font-medium">Confirming your payment…</p>
+      <div className="page-width py-10">
+        <Card>
+          <ErrorState title="This course didn't load" onRetry={load} />
+        </Card>
+      </div>
+    );
+  }
+  if (!course || !modules) return <PageLoader />;
+
+  if (lessons.length === 0 && activities.length === 0) {
+    return (
+      <div className="page-width py-10">
+        <Card>
+          <EmptyState title="No lessons yet" description="The instructors are still preparing this course. Check back soon." />
+        </Card>
       </div>
     );
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24 h-[calc(100vh-8rem)]">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-      </div>
-    );
-  }
+  const progress = enrollment ? enrollment.progressPercentage : null;
+  const outline = (
+    <CourseOutline
+      courseId={courseId}
+      courseTitle={course.title}
+      modules={modules}
+      activities={activities}
+      currentId={currentId}
+      completed={completed}
+      progress={progress}
+      onSelect={select}
+    />
+  );
 
-  if (!course || !enrollment) {
-    return null; // Will redirect in loadData
-  }
-
-  const completedIds = new Set(enrollment.completedLessons || []);
+  const weekLocked = Boolean(lesson?.opensAt && new Date(lesson.opensAt) > new Date());
+  const enrollLocked = Boolean(lesson?.contentLocked && !weekLocked);
+  const isDone = lesson ? completed.has(lesson._id) : false;
 
   return (
-    <div className="h-[calc(100vh-8rem)] flex flex-col lg:flex-row gap-6">
-      {/* Syllabus Sidebar */}
-      <div className="w-full lg:w-80 shrink-0 flex flex-col bg-slate-900/60 border border-slate-800/80 rounded-2xl overflow-hidden h-full">
-        <div className="p-5 border-b border-slate-800/80 bg-slate-900/80">
-          <h2 className="font-bold text-white text-lg line-clamp-1">{course.title}</h2>
-          <div className="mt-3">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-              <span>Your Progress</span>
-              <span className="text-brand-400">{enrollment.progressPercentage}%</span>
-            </div>
-            <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-              <div className="h-full bg-brand-500 rounded-full transition-all duration-500" style={{ width: `${enrollment.progressPercentage}%` }} />
-            </div>
-          </div>
+    <div className="flex min-h-0 flex-1">
+      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-80 shrink-0 overflow-y-auto border-r border-border bg-surface lg:block">{outline}</aside>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 lg:hidden">
+          <Button size="sm" variant="secondary" onClick={() => setOutlineOpen(true)}>
+            Course outline
+          </Button>
+          {progress !== null && <span className="text-sm text-muted-foreground">{progress}% complete</span>}
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
-          {sections.map((section, sIdx) => {
-            const lessons = lessonsMap[section._id] || [];
-            return (
-              <div key={section._id} className="space-y-1">
-                <h3 className="px-2 py-1.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Section {sIdx + 1}: {section.title}
-                </h3>
-                {lessons.map(lesson => {
-                  const isCompleted = completedIds.has(lesson._id);
-                  const isActive = activeLesson?._id === lesson._id;
+        <article className="mx-auto max-w-4xl px-4 py-8 sm:px-8 sm:py-10">
+          {!enrollment && (
+            <Alert tone="info" className="mb-6">
+              You&apos;re previewing this course. <Link href={`/courses/${courseId}`} className="font-medium underline">Enroll</Link> to open every
+              lesson and track your progress.
+            </Alert>
+          )}
 
-                  return (
-                    <button
-                      key={lesson._id}
-                      onClick={() => setActiveLesson(lesson)}
-                      className={`w-full text-left flex items-start gap-3 px-3 py-2.5 rounded-xl transition-all ${
-                        isActive
-                          ? "bg-brand-600/20 border border-brand-500/30 text-white"
-                          : "hover:bg-slate-800/50 text-slate-400 hover:text-slate-200 border border-transparent"
-                      }`}
-                    >
-                      <div className="mt-0.5 shrink-0">
-                        {isCompleted ? (
-                          <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
-                            <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="20 6 9 17 4 12"></polyline>
-                            </svg>
-                          </div>
-                        ) : (
-                          <div className={`w-4 h-4 rounded-full border-2 ${isActive ? "border-brand-400" : "border-slate-600"}`} />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className={`text-sm font-semibold truncate ${isActive ? "text-brand-300" : ""}`}>
-                          {lesson.title}
-                        </div>
-                        <div className="text-[10px] uppercase tracking-wider mt-1 opacity-70 flex items-center gap-1">
-                          {lesson.contentType === 'video' ? (
-                            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                              <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                          ) : (
-                            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                          )}
-                          {lesson.contentType}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+          {!lesson && (
+            <p className="text-muted-foreground">Choose an activity from the course outline.</p>
+          )}
 
-      {/* Main Learning Content */}
-      <div className="flex-1 bg-slate-900/40 border border-slate-800/60 rounded-2xl overflow-hidden flex flex-col min-w-0 h-full">
-        {activeLesson ? (
-          <>
-            <div className="flex-1 overflow-y-auto p-6 lg:p-10 custom-scrollbar">
-              <h1 className="text-2xl md:text-3xl font-bold text-white mb-6 tracking-tight">
-                {activeLesson.title}
-              </h1>
-
-              {activeLesson.contentType === 'video' && activeLesson.videoUrl && (
-                <div className="aspect-video w-full bg-black rounded-xl overflow-hidden mb-8 border border-slate-800/80 shadow-2xl">
-                  <video 
-                    src={activeLesson.videoUrl} 
-                    controls 
-                    className="w-full h-full"
-                    controlsList="nodownload"
-                  />
-                </div>
-              )}
-
-              {activeLesson.textContent && (
-                <div className="prose prose-invert prose-slate max-w-none prose-headings:text-white prose-p:text-slate-300 prose-a:text-brand-400 hover:prose-a:text-brand-300 bg-transparent p-0" data-color-mode="dark">
-                  <MDViewer source={activeLesson.textContent} style={{ backgroundColor: 'transparent' }} />
-                </div>
-              )}
-
-              {activeLesson.contentType === 'file' && activeLesson.fileUrl && (
-                <div className="mt-8 p-6 border border-slate-800/80 bg-slate-900/60 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-brand-500/10 text-brand-400 flex items-center justify-center">
-                      <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-                      </svg>
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-white">Download Resource</h3>
-                      <p className="text-xs text-slate-400 mt-0.5">Supplemental material for this lesson</p>
-                    </div>
-                  </div>
-                  <a 
-                    href={activeLesson.fileUrl}
-                    download
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium rounded-lg transition-colors border border-slate-700"
-                  >
-                    Download File
-                  </a>
-                </div>
-              )}
-
-            </div>
-            
-            {/* Completion Bar */}
-            <div className="p-6 border-t border-slate-800/80 bg-slate-900/90 flex justify-between items-center shrink-0">
-              <div className="text-sm text-slate-400">
-                {completedIds.has(activeLesson._id) ? (
-                  <span className="flex items-center gap-2 text-emerald-400 font-medium">
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                    Lesson Completed
-                  </span>
-                ) : (
-                  <span>Ready to move on?</span>
+          {lesson && (
+            <>
+              <header className="mb-8">
+                {module && (
+                  <p className="text-sm text-muted-foreground">
+                    {module.weekNumber ? `Week ${module.weekNumber}, ` : ""}
+                    {module.title}
+                  </p>
                 )}
-              </div>
-              
-              {!completedIds.has(activeLesson._id) && (
-                <button
-                  onClick={handleMarkComplete}
-                  disabled={marking}
-                  className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 text-white text-sm font-bold rounded-xl transition-colors shadow-lg shadow-brand-500/20 disabled:opacity-70 flex items-center gap-2"
-                >
-                  {marking ? (
-                    <div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                  ) : (
-                    <>
-                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                      Mark as Complete
-                    </>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{lesson.title}</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {CONTENT_TYPE_LABELS[lesson.contentType] ?? lesson.contentType}
+                  {lesson.estimatedDuration ? `, about ${lesson.estimatedDuration} minutes` : ""}
+                  {isDone ? ", completed" : ""}
+                </p>
+              </header>
+
+              {weekLocked ? (
+                <div className="flex items-start gap-4 rounded-md border border-border bg-surface p-6">
+                  <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium text-foreground">This week opens on {formatOpening(lesson.opensAt!)}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Your cohort moves through the course week by week.</p>
+                  </div>
+                </div>
+              ) : enrollLocked ? (
+                <div className="flex items-start gap-4 rounded-md border border-border bg-surface p-6">
+                  <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium text-foreground">Enroll to open this lesson</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      If you&apos;re in a programme and this course is paused, check your payments on{" "}
+                      <Link href="/my-programmes" className="underline">
+                        Your programmes
+                      </Link>
+                      .
+                    </p>
+                    <ButtonLink className="mt-4" href={`/courses/${courseId}`} size="sm">
+                      See enrollment options
+                    </ButtonLink>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <LessonContent key={lesson._id} lesson={lesson} />
+                  <p className="mt-8 text-sm">
+                    <Link href={`/discussions?courseId=${courseId}&lessonId=${lesson._id}`} className="font-medium text-primary hover:underline">
+                      Questions about this lesson
+                    </Link>
+                  </p>
+                  {lesson.assessmentId && enrollment && (
+                    <div className="mt-10 border-t border-border pt-8">
+                      <LessonQuiz key={lesson.assessmentId} assessmentId={lesson.assessmentId} />
+                    </div>
                   )}
-                </button>
+                </>
               )}
-            </div>
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-500">
-            <svg className="w-16 h-16 mb-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            <p>Select a lesson from the syllabus to begin learning.</p>
-          </div>
-        )}
+
+              <footer className="mt-12 flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  {previous && (
+                    <Button variant="ghost" onClick={() => select(previous._id)}>
+                      Previous lesson
+                    </Button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {enrollment && !weekLocked && !enrollLocked && (
+                    isDone ? (
+                      <span className="inline-flex h-10 items-center gap-2 px-2 text-sm font-medium text-success">
+                        <CheckCircle className="size-4" />
+                        Completed
+                      </span>
+                    ) : (
+                      <Button variant={next ? "secondary" : "primary"} loading={completing} onClick={complete}>
+                        Mark as complete
+                      </Button>
+                    )
+                  )}
+                  {next && <Button onClick={() => select(next._id)}>Next lesson</Button>}
+                </div>
+              </footer>
+            </>
+          )}
+        </article>
       </div>
+
+      <Dialog open={outlineOpen} onClose={() => setOutlineOpen(false)} placement="left" padded={false} title="Course outline">
+        {outline}
+      </Dialog>
     </div>
   );
 }

@@ -1,416 +1,445 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import dynamic from "next/dynamic";
-
-const MDEditor = dynamic(() => import("@uiw/react-md-editor"), {
-  ssr: false,
-  loading: () => <div className="h-[420px] bg-slate-900 rounded border border-slate-800 animate-pulse" />
-});
 import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  ErrorState,
+  Field,
+  Input,
+  PageHeader,
+  PageLoader,
+  useErrorDialog,
+} from "@/components/ui";
+import { ChevronLeft } from "@/components/ui/icons";
+import { SelectInput } from "@/components/ui/SelectInput";
+import { MarkdownEditor } from "@/components/admin/MarkdownEditor";
+import { FilePickButton, UploadProgress } from "@/components/admin/FilePickButton";
+import { LessonAttachmentsPanel } from "@/components/admin/LessonAttachmentsPanel";
+import { LessonQuizPanel } from "@/components/admin/LessonQuizPanel";
+import {
+  CONTENT_TYPE_LABELS,
+  deleteLesson,
   getLesson,
+  NEW_LESSON_TYPES,
   updateLesson,
-  uploadLessonFile,
+  type ContentType,
   type Lesson,
+  type UpdateLessonPayload,
 } from "@/lib/api/lessons";
-import {
-  getAssessment,
-  createAssessment,
-  type Assessment,
-} from "@/lib/api/assessments";
+import { uploadFile } from "@/lib/upload";
+import { cn } from "@/lib/utils";
+
+const TEXT_LABELS: Partial<Record<ContentType, string>> = {
+  text: "Lesson",
+  coding: "Instructions",
+  lab: "Instructions",
+  project: "Project brief",
+  link: "Note for learners (optional)",
+};
+
+const FILE_ACCEPT: Partial<Record<ContentType, string>> = {
+  pdf: "application/pdf,.pdf",
+  slides: ".pdf,.ppt,.pptx,.key,application/pdf",
+};
 
 export default function LessonEditorPage() {
-  const { lessonId } = useParams() as { lessonId: string };
-  const router = useRouter();
-
+  const { lessonId } = useParams<{ lessonId: string }>();
+  const showError = useErrorDialog();
   const [lesson, setLesson] = useState<Lesson | null>(null);
-  const [assessment, setAssessment] = useState<Assessment | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [publishingLesson, setPublishingLesson] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [publishing, setPublishing] = useState(false);
 
-  // Form states — synced from lesson on load
-  const [title, setTitle] = useState("");
-  const [isFree, setIsFree] = useState(false);
-  const [estimatedDuration, setEstimatedDuration] = useState("");
-  const [textContent, setTextContent] = useState("");
-  const [isDirty, setIsDirty] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    loadData();
+  const load = useCallback(async () => {
+    try {
+      setLesson(await getLesson(lessonId));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
   }, [lessonId]);
 
-  async function loadData() {
-    setLoading(true);
-    try {
-      const lsn = await getLesson(lessonId);
-      syncFormFromLesson(lsn);
-      setLesson(lsn);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-      const asmt = await getAssessment(lessonId);
-      if (asmt) setAssessment(asmt);
-    } catch {
-      toast.error("Failed to load lesson");
-      router.back();
+  if (failed) {
+    return (
+      <Card>
+        <ErrorState title="This lesson didn't load" onRetry={load} />
+      </Card>
+    );
+  }
+  if (!lesson) return <PageLoader />;
+
+  async function togglePublish() {
+    if (!lesson) return;
+    setPublishing(true);
+    try {
+      const updated = await updateLesson(lesson._id, { isPublished: !lesson.isPublished });
+      setLesson(updated);
+      toast.success(updated.isPublished ? "Lesson published" : "Lesson moved back to draft");
+    } catch (error) {
+      showError({ title: lesson.isPublished ? "The lesson wasn't unpublished" : "The lesson can't be published yet", error });
     } finally {
-      setLoading(false);
+      setPublishing(false);
     }
   }
 
-  function syncFormFromLesson(lsn: Lesson) {
-    setTitle(lsn.title);
-    setIsFree(lsn.isFree);
-    setEstimatedDuration(lsn.estimatedDuration ? String(lsn.estimatedDuration) : "");
-    setTextContent(lsn.textContent ?? "");
-    setIsDirty(false);
-  }
+  return (
+    <>
+      <Link href={`/admin/courses/${lesson.courseId}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="size-4" />
+        Back to the course
+      </Link>
+      <PageHeader
+        title={lesson.title}
+        description={`${CONTENT_TYPE_LABELS[lesson.contentType]}${lesson.estimatedDuration ? `, about ${lesson.estimatedDuration} minutes` : ""}`}
+        actions={
+          <Button variant={lesson.isPublished ? "secondary" : "primary"} loading={publishing} onClick={togglePublish}>
+            {lesson.isPublished ? "Unpublish" : "Publish"}
+          </Button>
+        }
+      />
+      <div className="mb-6 flex flex-wrap gap-2">
+        {lesson.isPublished ? (
+          <Badge tone="success" dot>
+            Published
+          </Badge>
+        ) : (
+          <Badge dot>Draft</Badge>
+        )}
+        {lesson.isFree && <Badge tone="primary">Free preview</Badge>}
+      </div>
 
-  async function handleSave(e?: React.FormEvent) {
-    e?.preventDefault();
-    if (!lesson) return;
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <ContentEditor key={`${lesson._id}-${lesson.contentType}`} lesson={lesson} onSaved={setLesson} />
+        <div className="space-y-6">
+          <SettingsCard key={`${lesson._id}-settings`} lesson={lesson} onSaved={setLesson} />
+          <LessonAttachmentsPanel lesson={lesson} onChange={setLesson} />
+          <LessonQuizPanel lesson={lesson} />
+          <DeleteLessonCard lesson={lesson} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Content, by lesson type
+
+function ContentEditor({ lesson, onSaved }: { lesson: Lesson; onSaved: (lesson: Lesson) => void }) {
+  const showError = useErrorDialog();
+  const type = lesson.contentType;
+  const usesText = Boolean(TEXT_LABELS[type]);
+  const usesFile = ["pdf", "slides", "file", "lab"].includes(type);
+
+  const [text, setText] = useState(lesson.textContent ?? "");
+  const [embedUrl, setEmbedUrl] = useState(lesson.embedUrl ?? "");
+  const [externalUrl, setExternalUrl] = useState(lesson.externalUrl ?? "");
+  const [starterUrl, setStarterUrl] = useState(lesson.starterUrl ?? "");
+  const [solution, setSolution] = useState(lesson.solutionContent ?? "");
+  const [solutionUrl, setSolutionUrl] = useState(lesson.solutionUrl ?? "");
+  const [videoSource, setVideoSource] = useState<"upload" | "link">(lesson.embedUrl && !lesson.videoUrl ? "link" : "upload");
+  const [progress, setProgress] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const payload: UpdateLessonPayload = {};
+  if (usesText) payload.textContent = text;
+  if (type === "video" && videoSource === "link") payload.embedUrl = embedUrl.trim();
+  if (type === "link") payload.externalUrl = externalUrl.trim();
+  if (type === "coding") {
+    payload.starterUrl = starterUrl.trim();
+    payload.solutionContent = solution;
+    payload.solutionUrl = solutionUrl.trim();
+  }
+  const dirty = Object.entries(payload).some(([key, value]) => (value ?? "") !== ((lesson as unknown as Record<string, string>)[key] ?? ""));
+
+  async function save() {
     setSaving(true);
     try {
-      const payload: Parameters<typeof updateLesson>[1] = {
-        title: title.trim() || lesson.title,
-        isFree,
-        estimatedDuration: estimatedDuration ? parseInt(estimatedDuration, 10) : undefined,
-      };
-      // Only send textContent for text lessons
-      if (lesson.contentType === "text") {
-        payload.textContent = textContent;
-      }
-      const updated = await updateLesson(lesson._id, payload);
-      setLesson(updated);
-      setIsDirty(false);
-      toast.success("Lesson saved");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to save lesson");
+      onSaved(await updateLesson(lesson._id, payload));
+      toast.success("Content saved");
+    } catch (error) {
+      showError({ title: "The content wasn't saved", error });
     } finally {
       setSaving(false);
     }
   }
 
-  async function handlePublishToggle() {
-    if (!lesson) return;
-    setPublishingLesson(true);
+  async function uploadMain(file: File, purpose: "lesson-video" | "lesson-file") {
+    setProgress(0);
     try {
-      const updated = await updateLesson(lesson._id, { isPublished: !lesson.isPublished });
-      setLesson(updated);
-      toast.success(updated.isPublished ? "Lesson published ✓" : "Lesson unpublished");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Cannot publish — check content is added");
-    } finally {
-      setPublishingLesson(false);
-    }
-  }
-
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file || !lesson) return;
-    try {
-      setUploadProgress(0);
-      const updated = await uploadLessonFile(
-        lesson._id,
-        file,
-        lesson.contentType === "video" ? "video" : "file",
-        (pct) => setUploadProgress(pct)
+      const uploaded = await uploadFile(file, { purpose, lessonId: lesson._id }, setProgress);
+      onSaved(
+        await updateLesson(
+          lesson._id,
+          purpose === "lesson-video"
+            ? { videoUrl: uploaded.url, videoDuration: uploaded.duration ?? undefined, embedUrl: "" }
+            : { fileUrl: uploaded.url, fileName: uploaded.originalName }
+        )
       );
-      setLesson(updated);
-      toast.success("File uploaded successfully");
-    } catch {
-      toast.error("File upload failed");
+      toast.success("Uploaded");
+    } catch (error) {
+      showError({ title: "The upload didn't finish", error });
     } finally {
-      setUploadProgress(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setProgress(null);
     }
   }
 
-  async function handleEnableAssessment() {
-    if (!lesson) return;
+  async function clear(changes: UpdateLessonPayload, message: string) {
     try {
-      const asmt = await createAssessment(lesson._id, {
-        courseId: lesson.courseId,
-        type: "quiz",
-        title: `${lesson.title} Quiz`,
-        passMark: 80,
-      });
-      setAssessment(asmt);
-      toast.success("Assessment created");
-    } catch {
-      toast.error("Failed to create assessment");
+      onSaved(await updateLesson(lesson._id, changes));
+      toast.success(message);
+    } catch (error) {
+      showError({ title: "That change wasn't saved", error });
     }
   }
-
-  function markDirty() {
-    setIsDirty(true);
-  }
-
-  if (loading || !lesson) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-      </div>
-    );
-  }
-
-  const contentTypeLabel: Record<string, string> = {
-    video: "Video Lesson",
-    text: "Article / Text",
-    file: "File / Document",
-  };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 animate-fade-in pb-16">
-      {/* Breadcrumb */}
-      <Link
-        href={`/admin/courses/${lesson.courseId}`}
-        className="text-sm font-medium text-slate-400 hover:text-white inline-flex items-center gap-1.5 transition-colors"
-      >
-        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-        Back to Course Builder
-      </Link>
-
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-brand-400 bg-brand-500/10 px-2 py-0.5 rounded">
-              {contentTypeLabel[lesson.contentType] ?? lesson.contentType}
-            </span>
-            {lesson.isFree && (
-              <span className="text-xs font-bold uppercase tracking-wider text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded">Free</span>
-            )}
-          </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">{lesson.title}</h1>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {isDirty && (
-            <span className="text-xs text-amber-400 font-medium animate-pulse">Unsaved changes</span>
-          )}
-          <button
-            onClick={handlePublishToggle}
-            disabled={publishingLesson}
-            className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
-              lesson.isPublished
-                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/25"
-                : "bg-brand-600 hover:bg-brand-500 text-white"
-            } disabled:opacity-50`}
-          >
-            {publishingLesson ? "..." : lesson.isPublished ? "Published" : "Publish Lesson"}
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ── Left: Content Editor ──────────────────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="p-6 bg-slate-900/60 border border-slate-800/60 rounded-2xl">
-            <h2 className="text-base font-bold text-white mb-4">Lesson Content</h2>
-
-            {/* ── Text / Article ── */}
-            {lesson.contentType === "text" && (
-              <div data-color-mode="dark">
-                <MDEditor
-                  value={textContent}
-                  onChange={(v) => {
-                    setTextContent(v ?? "");
-                    markDirty();
-                  }}
-                  height={420}
-                  preview="live"
-                />
-                <p className="text-xs text-slate-500 mt-2">Markdown supported. Save in settings panel →</p>
-              </div>
-            )}
-
-            {/* ── Video / File ── */}
-            {(lesson.contentType === "video" || lesson.contentType === "file") && (
-              <div className="space-y-4">
-                {/* Existing video player */}
-                {lesson.videoUrl && (
-                  <div className="aspect-video bg-black rounded-xl overflow-hidden border border-slate-800">
-                    <video src={lesson.videoUrl} controls className="w-full h-full" />
-                  </div>
-                )}
-
-                {/* Existing file */}
-                {lesson.fileUrl && !lesson.videoUrl && (
-                  <div className="p-4 bg-slate-800/50 rounded-xl border border-slate-700 flex items-center justify-between">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-slate-700 flex items-center justify-center shrink-0">
-                        <svg className="w-4 h-4 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" /></svg>
-                      </div>
-                      <span className="text-sm font-medium text-white truncate">{lesson.fileUrl.split("/").pop()}</span>
-                    </div>
-                    <a href={lesson.fileUrl} target="_blank" rel="noreferrer" className="text-brand-400 hover:text-brand-300 text-sm font-semibold ml-4 shrink-0">
-                      Open ↗
-                    </a>
-                  </div>
-                )}
-
-                {/* Upload zone */}
-                <div
-                  className="relative group cursor-pointer"
-                  onClick={() => fileInputRef.current?.click()}
+    <Card>
+      <CardHeader title="Content" />
+      <div className="mt-5 space-y-6">
+        {type === "video" && (
+          <section aria-label="Video" className="space-y-4">
+            <div className="inline-flex rounded-md border border-border p-0.5" role="radiogroup" aria-label="Video source">
+              {(["upload", "link"] as const).map((source) => (
+                <button
+                  key={source}
+                  type="button"
+                  role="radio"
+                  aria-checked={videoSource === source}
+                  onClick={() => setVideoSource(source)}
+                  className={cn(
+                    "h-8 rounded px-3 text-sm font-medium transition-colors",
+                    videoSource === source ? "bg-primary-soft text-primary" : "text-muted-foreground hover:text-foreground"
+                  )}
                 >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept={lesson.contentType === "video" ? "video/*" : "*"}
-                    onChange={handleFileUpload}
-                    disabled={uploadProgress !== null}
-                    className="sr-only"
-                  />
-                  <div className={`p-8 border-2 border-dashed rounded-xl transition-all text-center ${
-                    uploadProgress !== null
-                      ? "border-brand-500/50 bg-brand-500/5"
-                      : "border-slate-700 group-hover:border-brand-500/60 group-hover:bg-brand-500/5 cursor-pointer"
-                  }`}>
-                    {uploadProgress !== null ? (
-                      <div className="space-y-3">
-                        <svg className="w-8 h-8 text-brand-400 mx-auto animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
-                        <div className="flex justify-between text-xs font-semibold text-brand-400">
-                          <span>Uploading...</span>
-                          <span>{uploadProgress}%</span>
-                        </div>
-                        <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-                          <div className="h-full bg-brand-500 transition-all duration-300 rounded-full" style={{ width: `${uploadProgress}%` }} />
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <svg className="w-8 h-8 text-slate-500 mx-auto mb-3 group-hover:text-brand-400 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
-                        <p className="text-sm font-semibold text-slate-300 group-hover:text-white transition-colors">
-                          {lesson.videoUrl || lesson.fileUrl ? "Replace" : "Upload"}{" "}
-                          {lesson.contentType === "video" ? "video" : "file"}
-                        </p>
-                        <p className="text-xs text-slate-500 mt-1">
-                          {lesson.contentType === "video" ? "MP4, MOV, WebM — max 500MB" : "Any file type — max 20MB"}
-                        </p>
-                        <p className="text-xs text-slate-600 mt-2">Click or drag &amp; drop</p>
-                      </>
+                  {source === "upload" ? "Upload a video" : "Use a video link"}
+                </button>
+              ))}
+            </div>
+
+            {videoSource === "upload" ? (
+              <>
+                {lesson.videoUrl ? (
+                  <video src={lesson.videoUrl} controls preload="metadata" className="aspect-video w-full rounded-md bg-black" />
+                ) : (
+                  <p className="text-sm text-muted-foreground">No video yet. Large videos are sent in pieces, so slow connections are fine.</p>
+                )}
+                {progress !== null ? (
+                  <UploadProgress percent={progress} />
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <FilePickButton label={lesson.videoUrl ? "Replace video" : "Choose a video"} accept="video/*" onPick={(file) => uploadMain(file, "lesson-video")} />
+                    {lesson.videoUrl && (
+                      <Button size="sm" variant="ghost" className="text-danger" onClick={() => clear({ videoUrl: "", videoDuration: 0 }, "Video removed")}>
+                        Remove video
+                      </Button>
                     )}
                   </div>
-                </div>
-              </div>
+                )}
+              </>
+            ) : (
+              <>
+                <Field label="YouTube, Vimeo, Loom or Google Drive link" htmlFor="embed-url">
+                  <Input id="embed-url" type="url" placeholder="https://www.youtube.com/watch?v=..." value={embedUrl} onChange={(event) => setEmbedUrl(event.target.value)} />
+                </Field>
+                {lesson.embedUrl && (
+                  <iframe
+                    src={lesson.embedUrl}
+                    title="Video preview"
+                    className="aspect-video w-full rounded-md border border-border"
+                    allow="accelerometer; encrypted-media; fullscreen; picture-in-picture"
+                    allowFullScreen
+                  />
+                )}
+              </>
             )}
-          </div>
-        </div>
+          </section>
+        )}
 
-        {/* ── Right: Settings ────────────────────────────────────────────────── */}
-        <div className="space-y-4">
-          <form onSubmit={handleSave} className="p-5 bg-slate-900/60 border border-slate-800/60 rounded-2xl space-y-4">
-            <h2 className="text-base font-bold text-white">Settings</h2>
-
-            {/* Title */}
-            <div>
-              <label className="form-label">Title</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => { setTitle(e.target.value); markDirty(); }}
-                className="admin-input"
-                required
-              />
-            </div>
-
-            {/* Estimated duration */}
-            <div>
-              <label className="form-label">Duration (minutes)</label>
-              <input
-                type="number"
-                min={1}
-                value={estimatedDuration}
-                onChange={(e) => { setEstimatedDuration(e.target.value); markDirty(); }}
-                placeholder="e.g. 10"
-                className="admin-input"
-              />
-            </div>
-
-            {/* Free preview toggle */}
-            <label className="flex items-center gap-3 p-3 bg-slate-800/40 border border-slate-700/50 rounded-xl cursor-pointer hover:bg-slate-800/60 transition-colors">
-              <input
-                type="checkbox"
-                checked={isFree}
-                onChange={(e) => { setIsFree(e.target.checked); markDirty(); }}
-                className="w-4 h-4 rounded border-slate-600 bg-slate-900 text-brand-500 focus:ring-brand-500 focus:ring-offset-slate-900"
-              />
-              <div>
-                <div className="text-sm font-bold text-white">Free Preview</div>
-                <div className="text-xs text-slate-400">Visible without subscription</div>
-              </div>
-            </label>
-
-            <button
-              type="submit"
-              disabled={saving}
-              className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
-                isDirty
-                  ? "bg-brand-600 hover:bg-brand-500 text-white shadow-[0_4px_16px_rgba(37,99,235,0.3)]"
-                  : "bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white"
-              } disabled:opacity-50`}
-            >
-              {saving && <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-              {saving ? "Saving..." : isDirty ? "Save Changes" : "Saved"}
-            </button>
-          </form>
-
-          {/* Assessment */}
-          <div className="p-5 bg-slate-900/60 border border-slate-800/60 rounded-2xl">
-            <h2 className="text-base font-bold text-white mb-1">Assessment</h2>
-            <p className="text-xs text-slate-500 mb-4">Quiz at end of lesson</p>
-
-            {assessment ? (
-              <div className="space-y-3">
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-bold text-white">{assessment.title}</p>
-                    <p className="text-xs text-slate-400 capitalize">{assessment.type} · Pass {assessment.passMark}%</p>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-lg">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 text-center">Question management coming soon</p>
+        {usesFile && (
+          <section aria-label="File" className="space-y-3">
+            <p className="text-sm font-medium text-foreground">{type === "lab" ? "Lab manual (optional)" : CONTENT_TYPE_LABELS[type]}</p>
+            {lesson.fileUrl ? (
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                <a href={lesson.fileUrl} target="_blank" rel="noreferrer" className="min-w-0 flex-1 break-words text-sm text-foreground hover:text-primary">
+                  {lesson.fileName || "Open the file"}
+                </a>
+                <Button size="sm" variant="ghost" className="text-danger" onClick={() => clear({ fileUrl: "", fileName: "" }, "File removed")}>
+                  Remove
+                </Button>
               </div>
             ) : (
-              <button
-                onClick={handleEnableAssessment}
-                className="w-full py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-white text-sm font-semibold transition-colors"
-              >
-                + Add Quiz
-              </button>
+              <p className="text-sm text-muted-foreground">No file yet.</p>
             )}
-          </div>
+            {progress !== null ? (
+              <UploadProgress percent={progress} />
+            ) : (
+              <FilePickButton label={lesson.fileUrl ? "Replace file" : "Choose a file"} accept={FILE_ACCEPT[type]} onPick={(file) => uploadMain(file, "lesson-file")} />
+            )}
+          </section>
+        )}
 
-          {/* Lesson meta */}
-          <div className="p-5 bg-slate-900/60 border border-slate-800/60 rounded-2xl space-y-2">
-            <h2 className="text-base font-bold text-white mb-3">Info</h2>
-            <MetaRow label="Type" value={lesson.contentType} />
-            <MetaRow label="Status" value={lesson.isPublished ? "Published" : "Draft"} />
-            {lesson.estimatedDuration && (
-              <MetaRow label="Duration" value={`${lesson.estimatedDuration} min`} />
-            )}
-            {lesson.videoDuration && (
-              <MetaRow label="Video length" value={`${Math.round(lesson.videoDuration / 60)} min`} />
-            )}
-            <MetaRow label="Created" value={new Date(lesson.createdAt).toLocaleDateString()} />
+        {type === "link" && (
+          <Field label="Web address" htmlFor="external-url">
+            <Input id="external-url" type="url" placeholder="https://" value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} />
+          </Field>
+        )}
+
+        {usesText && (
+          <section aria-label={TEXT_LABELS[type]} className="space-y-2">
+            <p className="text-sm font-medium text-foreground">{TEXT_LABELS[type]}</p>
+            <MarkdownEditor value={text} onChange={(value: string) => setText(value ?? "")} />
+          </section>
+        )}
+
+        {type === "coding" && (
+          <section aria-label="Starter and solution" className="space-y-4 border-t border-border pt-5">
+            <Field label="Starter notebook, Colab or GitHub link (optional)" htmlFor="starter-url">
+              <Input id="starter-url" type="url" placeholder="https://colab.research.google.com/..." value={starterUrl} onChange={(event) => setStarterUrl(event.target.value)} />
+            </Field>
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">Solution</p>
+              <p className="text-xs text-muted-foreground">Hidden until a learner chooses to reveal it.</p>
+              <MarkdownEditor value={solution} onChange={(value: string) => setSolution(value ?? "")} />
+            </div>
+            <Field label="Solution notebook or repository link (optional)" htmlFor="solution-url">
+              <Input id="solution-url" type="url" placeholder="https://" value={solutionUrl} onChange={(event) => setSolutionUrl(event.target.value)} />
+            </Field>
+          </section>
+        )}
+
+        {(usesText || type === "link" || (type === "video" && videoSource === "link") || type === "coding") && (
+          <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
+            {dirty && <span className="mr-auto text-sm text-muted-foreground">Unsaved changes</span>}
+            <Button loading={saving} disabled={!dirty} onClick={save}>
+              Save content
+            </Button>
           </div>
-        </div>
+        )}
       </div>
-    </div>
+    </Card>
   );
 }
 
-function MetaRow({ label, value }: { label: string; value: string }) {
+// ---------------------------------------------------------------- Settings
+
+function SettingsCard({ lesson, onSaved }: { lesson: Lesson; onSaved: (lesson: Lesson) => void }) {
+  const showError = useErrorDialog();
+  const [title, setTitle] = useState(lesson.title);
+  const [type, setType] = useState<ContentType>(lesson.contentType);
+  const [minutes, setMinutes] = useState(lesson.estimatedDuration ? String(lesson.estimatedDuration) : "");
+  const [isFree, setIsFree] = useState(lesson.isFree);
+  const [saving, setSaving] = useState(false);
+
+  const types = NEW_LESSON_TYPES.includes(lesson.contentType) ? NEW_LESSON_TYPES : [...NEW_LESSON_TYPES, lesson.contentType];
+  const dirty =
+    title.trim() !== lesson.title ||
+    type !== lesson.contentType ||
+    (minutes ? Number(minutes) : undefined) !== lesson.estimatedDuration ||
+    isFree !== lesson.isFree;
+
+  async function save() {
+    setSaving(true);
+    try {
+      onSaved(
+        await updateLesson(lesson._id, {
+          title: title.trim(),
+          contentType: type,
+          estimatedDuration: minutes ? Math.max(1, Number.parseInt(minutes, 10) || 1) : undefined,
+          isFree,
+        })
+      );
+      toast.success("Lesson settings saved");
+    } catch (error) {
+      showError({ title: "The settings weren't saved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <div className="flex items-center justify-between text-sm">
-      <span className="text-slate-500">{label}</span>
-      <span className="font-medium text-slate-300 capitalize">{value}</span>
+    <Card>
+      <CardHeader title="Lesson settings" />
+      <div className="mt-4 space-y-4">
+        <Field label="Title" htmlFor="settings-title">
+          <Input id="settings-title" value={title} onChange={(event) => setTitle(event.target.value)} />
+        </Field>
+        <Field label="Type" htmlFor="settings-type">
+          <SelectInput id="settings-type" value={type} onChange={(event) => setType(event.target.value as ContentType)}>
+            {types.map((option) => (
+              <option key={option} value={option}>
+                {CONTENT_TYPE_LABELS[option]}
+              </option>
+            ))}
+          </SelectInput>
+        </Field>
+        {type !== lesson.contentType && (
+          <p className="text-xs text-muted-foreground">Content added for the old type is kept, in case you switch back.</p>
+        )}
+        <Field label="Minutes" htmlFor="settings-minutes">
+          <Input id="settings-minutes" type="number" min={1} value={minutes} onChange={(event) => setMinutes(event.target.value)} />
+        </Field>
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={isFree} onChange={(event) => setIsFree(event.target.checked)} />
+          <span>
+            <span className="block font-medium text-foreground">Free preview</span>
+            <span className="block text-muted-foreground">Anyone signed in can open it, enrolled or not.</span>
+          </span>
+        </label>
+        <Button fullWidth variant="secondary" loading={saving} disabled={!dirty || !title.trim()} onClick={save}>
+          Save settings
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Delete
+
+function DeleteLessonCard({ lesson }: { lesson: Lesson }) {
+  const router = useRouter();
+  const showError = useErrorDialog();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await deleteLesson(lesson._id);
+      toast.success("Lesson deleted");
+      router.push(`/admin/courses/${lesson.courseId}`);
+    } catch (error) {
+      setDeleting(false);
+      showError({ title: "The lesson wasn't deleted", error });
+    }
+  }
+
+  return (
+    <div className="border-t border-border pt-4">
+      {confirming ? (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Delete this lesson, its quiz and everyone&apos;s quiz attempts?</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" className="text-danger" loading={deleting} onClick={remove}>
+              Delete lesson
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirming(true)}>
+          Delete lesson
+        </Button>
+      )}
     </div>
   );
 }

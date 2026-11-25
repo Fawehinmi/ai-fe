@@ -1,153 +1,205 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Badge,
+  Card,
+  Chip,
+  EmptyState,
+  ErrorState,
+  Input,
+  PageHeader,
+  PageLoader,
+  Stat,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  type BadgeTone,
+} from "@/components/ui";
+import { CheckCircle, Clock, CreditCard, Search, Wallet } from "@/components/ui/icons";
+import { getAllPayments, paymentLabel, type AdminPayment } from "@/lib/api/payments";
+import { formatDate, formatMoney, refField } from "@/lib/utils";
 
-interface Payment {
-  _id: string;
-  userId: { _id: string; name?: string; email?: string } | string;
-  courseId: { _id: string; title?: string } | string;
-  type: string;
-  reference: string;
-  amount: number;
-  status: string;
-  createdAt: string;
+type StatusFilter = "all" | "success" | "pending" | "failed";
+
+const filters: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "success", label: "Paid" },
+  { value: "pending", label: "Pending" },
+  { value: "failed", label: "Failed" },
+];
+
+const statusDisplay: Record<string, { label: string; tone: BadgeTone }> = {
+  success: { label: "Paid", tone: "success" },
+  pending: { label: "Pending", tone: "neutral" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+function learnerName(payment: AdminPayment): string {
+  const name = [refField(payment.userId, "firstName"), refField(payment.userId, "lastName")].filter(Boolean).join(" ");
+  return name || "No name";
 }
 
-async function getAllPayments(): Promise<Payment[]> {
-  const res = await fetch("/api/admin/payments");
-  if (!res.ok) throw new Error("Failed to fetch payments");
-  return res.json();
+function learnerEmail(payment: AdminPayment): string {
+  return refField(payment.userId, "email") ?? (typeof payment.userId === "string" ? payment.userId : "Unknown learner");
 }
 
 export default function AdminPaymentsPage() {
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [payments, setPayments] = useState<AdminPayment[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
 
-  useEffect(() => {
-    getAllPayments()
-      .then(setPayments)
-      .catch((e) => toast.error(e.message))
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    try {
+      const data = await getAllPayments();
+      setPayments([...data].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+    } catch {
+      setFailed(true);
+    }
   }, []);
 
-  const filtered = payments.filter((p) => {
-    const s = search.toLowerCase();
-    const email = typeof p.userId === "object" ? p.userId?.email ?? "" : "";
-    const course = typeof p.courseId === "object" ? p.courseId?.title ?? "" : "";
-    return (
-      email.toLowerCase().includes(s) ||
-      course.toLowerCase().includes(s) ||
-      p.reference.toLowerCase().includes(s)
-    );
-  });
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const totalRevenue = payments
-    .filter((p) => p.status === "success")
-    .reduce((sum, p) => sum + p.amount, 0);
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return (payments ?? []).filter((payment) => {
+      if (status !== "all" && payment.status !== status) return false;
+      if (!term) return true;
+      return [learnerName(payment), learnerEmail(payment), paymentLabel(payment), payment.reference].some((value) =>
+        value.toLowerCase().includes(term)
+      );
+    });
+  }, [payments, query, status]);
+
+  const header = <PageHeader title="Payments" description="Every course purchase on the platform, including checkouts that weren't finished." />;
+
+  if (failed) {
+    return (
+      <>
+        {header}
+        <Card>
+          <ErrorState
+            title="Payments didn't load"
+            onRetry={() => {
+              setFailed(false);
+              load();
+            }}
+          />
+        </Card>
+      </>
+    );
+  }
+
+  if (!payments) {
+    return (
+      <>
+        {header}
+        <PageLoader />
+      </>
+    );
+  }
+
+  const paid = payments.filter((payment) => payment.status === "success");
+  const counts: Record<StatusFilter, number> = {
+    all: payments.length,
+    success: paid.length,
+    pending: payments.filter((payment) => payment.status === "pending").length,
+    failed: payments.filter((payment) => payment.status === "failed").length,
+  };
+  const revenue = paid.reduce((sum, payment) => sum + payment.amount, 0);
 
   return (
-    <div className="space-y-8 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold font-satoshi text-white tracking-tight">Payments</h1>
-          <p className="text-sm text-[#a1a1aa] mt-1 font-inter">All transactions across the platform</p>
-        </div>
-        <div className="bg-[#101828] border border-white/10 rounded-2xl px-5 py-3 text-right">
-          <p className="text-[11px] text-[#a1a1aa] uppercase tracking-wider mb-0.5">Total Revenue</p>
-          <p className="text-xl font-black text-white">₦{totalRevenue.toLocaleString()}</p>
-        </div>
+    <>
+      {header}
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label="Revenue" value={formatMoney(revenue)} icon={<Wallet />} />
+        <Stat label="Paid" value={counts.success} icon={<CheckCircle />} tone="success" />
+        <Stat label="Unfinished checkouts" value={counts.pending} icon={<Clock />} hint={`${counts.failed} failed`} />
       </div>
 
-      {/* Stats row */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: "Total Transactions", value: payments.length, color: "text-white" },
-          { label: "Successful", value: payments.filter(p => p.status === "success").length, color: "text-emerald-400" },
-          { label: "Failed", value: payments.filter(p => p.status === "failed").length, color: "text-red-400" },
-        ].map((s) => (
-          <div key={s.label} className="bg-[#101828] border border-white/10 rounded-2xl px-5 py-4">
-            <p className="text-[11px] text-[#a1a1aa] uppercase tracking-wider mb-1">{s.label}</p>
-            <p className={`text-2xl font-black ${s.color}`}>{s.value}</p>
+      {payments.length === 0 ? (
+        <Card className="mt-6">
+          <EmptyState icon={<CreditCard className="size-5" />} title="No payments yet" description="Payments appear here when learners buy a paid course." />
+        </Card>
+      ) : (
+        <>
+          <div className="mb-4 mt-8 flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="flex-1">
+              <Input
+                type="search"
+                aria-label="Search payments"
+                placeholder="Search by name, email, course or reference"
+                icon={<Search />}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {filters.map((option) => (
+                <Chip key={option.value} selected={status === option.value} count={counts[option.value]} onClick={() => setStatus(option.value)}>
+                  {option.label}
+                </Chip>
+              ))}
+            </div>
           </div>
-        ))}
-      </div>
 
-      {/* Search */}
-      <div className="relative max-w-sm">
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a1a1aa]">
-          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-            <circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" />
-          </svg>
-        </span>
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by email, course or reference…"
-          className="admin-input pl-9 w-full"
-        />
-      </div>
-
-      {/* Table */}
-      <div className="adm-card">
-        <div className="overflow-x-auto">
-          <table className="adm-table">
-            <thead>
-              <tr>
-                {["Date", "Student", "Course", "Reference", "Amount", "Status"].map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
+          {visible.length === 0 ? (
+            <Card>
+              <EmptyState title="No payments match" description="Try a different search or status." />
+            </Card>
+          ) : (
+            <Table>
+              <THead>
                 <tr>
-                  <td colSpan={6} className="text-center py-12">
-                    <div className="w-6 h-6 rounded-full border-2 border-white/20 border-t-[#155EEF] animate-spin mx-auto" />
-                  </td>
+                  <TH>Date</TH>
+                  <TH>Learner</TH>
+                  <TH>For</TH>
+                  <TH>Reference</TH>
+                  <TH align="right">Amount</TH>
+                  <TH>Status</TH>
                 </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-12 text-[#a1a1aa] text-sm">
-                    No payments found.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((p) => {
-                  const email = typeof p.userId === "object" ? p.userId?.email ?? "—" : p.userId;
-                  const course = typeof p.courseId === "object" ? p.courseId?.title ?? "—" : p.courseId;
+              </THead>
+              <TBody>
+                {visible.map((payment) => {
+                  const display = statusDisplay[payment.status] ?? { label: payment.status, tone: "neutral" as BadgeTone };
                   return (
-                    <tr key={p._id}>
-                      <td className="whitespace-nowrap">
-                        {new Date(p.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
-                      </td>
-                      <td className="max-w-[160px] truncate">{email}</td>
-                      <td className="max-w-[160px] truncate">{course}</td>
-                      <td>
-                        <code className="text-[11px] text-[#a1a1aa] bg-white/5 border border-white/10 px-2 py-0.5 rounded font-mono">{p.reference}</code>
-                      </td>
-                      <td className="font-semibold text-white whitespace-nowrap">
-                        ₦{p.amount.toLocaleString()}
-                      </td>
-                      <td>
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${p.status === "success"
-                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                          : "bg-red-500/10 text-red-400 border border-red-500/20"
-                          }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${p.status === "success" ? "bg-emerald-400" : "bg-red-400"}`} />
-                          {p.status}
-                        </span>
-                      </td>
-                    </tr>
+                    <TR key={payment._id}>
+                      <TD label="Date">
+                        <span className="whitespace-nowrap text-muted-foreground">{formatDate(payment.paidAt ?? payment.createdAt)}</span>
+                      </TD>
+                      <TD label="Learner">
+                        <span className="block text-foreground">{learnerName(payment)}</span>
+                        <span className="block break-all text-xs text-muted-foreground">{learnerEmail(payment)}</span>
+                      </TD>
+                      <TD label="Course">
+                        <span className="text-foreground">{paymentLabel(payment)}</span>
+                      </TD>
+                      <TD label="Reference">
+                        <span className="break-all font-mono text-xs text-muted-foreground">{payment.reference}</span>
+                      </TD>
+                      <TD label="Amount" align="right">
+                        <span className="font-semibold tabular-nums text-foreground">{formatMoney(payment.amount)}</span>
+                      </TD>
+                      <TD label="Status">
+                        <Badge tone={display.tone} dot>
+                          {display.label}
+                        </Badge>
+                      </TD>
+                    </TR>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+                })}
+              </TBody>
+            </Table>
+          )}
+        </>
+      )}
+    </>
   );
 }

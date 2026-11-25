@@ -1,47 +1,79 @@
-import { auth } from "@/auth";
 import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { hasRole, isStaff, rolesOf, ROLES, staffHomeFor, type Role } from "@/lib/roles";
+import { homePathFor } from "@/lib/routes";
+
+const PROTECTED = [
+  "/dashboard",
+  "/courses",
+  "/learn",
+  "/activities",
+  "/grades",
+  "/notifications",
+  "/announcements",
+  "/discussions",
+  "/payments",
+  "/profile",
+  "/onboarding",
+  "/welcome",
+  "/admin",
+  "/my-programmes",
+  "/schedule",
+  "/apply",
+  "/applications",
+  "/programme-payment",
+  "/admission-letter",
+];
+const AUTH_PAGES = ["/signin", "/signup"];
+
+/** Who can open which part of the staff area. The first matching prefix wins. */
+const STAFF_RULES: { prefix: string; roles: Role[] }[] = [
+  { prefix: "/admin/users", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/settings", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/payments", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/levels", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/skills", roles: [ROLES.ADMIN] },
+  { prefix: "/admin/programmes", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin/cohorts", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin/applications", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin/learners", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin", roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
+];
+
+function under(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
 
 export default auth((req) => {
-  const isAdminRoute = req.nextUrl.pathname.startsWith("/admin");
+  const { pathname, search } = req.nextUrl;
+  const session = req.auth;
 
-  // Protect admin routes
-  if (isAdminRoute) {
-    if (!req.auth) {
-      // Not authenticated, redirect to sign in
-      return NextResponse.redirect(new URL("/signin", req.nextUrl));
-    }
-
-    // Check if the user has the ADMIN role
-    if (req.auth.role !== "ADMIN") {
-      // Authenticated but not an admin, redirect to sign in page
-      return NextResponse.redirect(new URL("/signin", req.nextUrl));
-    }
+  if (AUTH_PAGES.some((page) => under(pathname, page))) {
+    return session ? NextResponse.redirect(new URL(homePathFor(session), req.nextUrl)) : NextResponse.next();
   }
 
-  // Redirect admins attempting to visit the home page to the admin dashboard
-  if (req.nextUrl.pathname === "/") {
-    // if (req.auth?.role === "ADMIN") {
-    //   return NextResponse.redirect(new URL("/admin/levels", req.nextUrl));
-    // }
-    // Redirect learners who haven't finished onboarding
-    if (req.auth && req.auth.role !== "ADMIN" && req.auth.onboardingCompleted === false) {
-      return NextResponse.redirect(new URL("/onboarding", req.nextUrl));
-    }
+  if (!PROTECTED.some((prefix) => under(pathname, prefix))) return NextResponse.next();
+
+  if (!session) {
+    const url = new URL("/signin", req.nextUrl);
+    url.searchParams.set("callbackUrl", pathname + search);
+    return NextResponse.redirect(url);
   }
 
-  // Protect /onboarding — must be authenticated
-  if (req.nextUrl.pathname.startsWith("/onboarding")) {
-    if (!req.auth) {
-      return NextResponse.redirect(new URL("/signin", req.nextUrl));
+  if (under(pathname, "/admin")) {
+    const roles = rolesOf(session);
+    if (!isStaff(roles)) return NextResponse.redirect(new URL(homePathFor(session), req.nextUrl));
+    if (pathname === "/admin" && !hasRole(roles, ROLES.ADMIN)) {
+      return NextResponse.redirect(new URL(staffHomeFor(roles), req.nextUrl));
+    }
+    const rule = STAFF_RULES.find((entry) => under(pathname, entry.prefix));
+    if (rule && !hasRole(roles, ...rule.roles)) {
+      return NextResponse.redirect(new URL(staffHomeFor(roles), req.nextUrl));
     }
   }
+  return NextResponse.next();
 });
 
 export const config = {
-  // Match all request paths except for the ones starting with:
-  // - api (API routes)
-  // - _next/static (static files)
-  // - _next/image (image optimization files)
-  // - favicon.ico (favicon file)
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)"],
 };

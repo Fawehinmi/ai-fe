@@ -1,17 +1,13 @@
 import "server-only";
 import { getToken } from "next-auth/jwt";
 import { cookies, headers } from "next/headers";
-import { NextRequest } from "next/server";
 import { auth } from "@/auth";
 
 /**
- * Server-only utility to extract the access token directly from the
- * encrypted session cookie. This ensures the token is never exposed
- * to the client application.
+ * The backend access token for the signed-in user, read on the server from the
+ * encrypted session cookie. Undefined when signed out or when the token has expired.
  */
-export async function getAccessToken() {
-  // Construct a dummy request so getToken can read the cookies
-  // since we are calling this server-side, likely in a Server Action or Route Handler.
+export async function getAccessToken(): Promise<string | undefined> {
   const req = {
     headers: await headers(),
     cookies: await cookies(),
@@ -23,13 +19,12 @@ export async function getAccessToken() {
     secureCookie: process.env.NODE_ENV === "production",
   });
 
-  return token?.accessToken;
+  if (!token?.accessToken) return undefined;
+  if (typeof token.accessTokenExpires === "number" && Date.now() >= token.accessTokenExpires) return undefined;
+  return token.accessToken;
 }
 
-/**
- * Helper to get the current Auth.js session server-side.
- * This session object deliberately omits the accessToken.
- */
+/** The current session on the server. It never includes the access token. */
 export async function getSession() {
-  return await auth();
+  return auth();
 }

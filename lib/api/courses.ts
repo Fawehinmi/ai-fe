@@ -1,5 +1,23 @@
+import type { PersonRef } from "./cohorts";
+import { jsonBody, request, uploadWithProgress } from "./http";
+import type { ProgrammeLevel } from "./programmes";
+import type { Skill } from "./skills";
+
+export { setCourseInstructors, setCoursePlacement } from "./course-placement";
+
+/** What the signed-in staff member may do with a course */
+export type CourseAccess = "admin" | "coordinator" | "instructor";
+
+export interface CourseProgrammeRef {
+  _id: string;
+  title: string;
+  slug: string;
+  levels?: ProgrammeLevel[];
+}
+
 export interface Course {
   _id: string;
+  /** Difficulty (Beginner, Intermediate, Advanced) */
   levelId: { _id: string; name: string } | string;
   title: string;
   description?: string;
@@ -7,6 +25,15 @@ export interface Course {
   order: number;
   price: number;
   isPublished: boolean;
+  /** Only students of the course's programme can take it */
+  programmeOnly?: boolean;
+  requiredSkills?: (Skill | string)[];
+  grantedSkills?: (Skill | string)[];
+  programmeId?: CourseProgrammeRef | string | null;
+  programmeLevelId?: string | null;
+  instructors?: (PersonRef | string)[];
+  /** Only on single-course responses to staff */
+  viewerAccess?: CourseAccess;
   createdAt: string;
   updatedAt: string;
 }
@@ -18,106 +45,75 @@ export interface CreateCoursePayload {
   thumbnail?: string;
   order?: number;
   price?: number;
+  requiredSkills?: string[];
+  grantedSkills?: string[];
+  programmeId?: string;
+  programmeLevelId?: string;
 }
 
-export type UpdateCoursePayload = Partial<CreateCoursePayload & { isPublished: boolean }>;
+export interface UpdateCoursePayload {
+  levelId?: string;
+  title?: string;
+  description?: string;
+  thumbnail?: string;
+  order?: number;
+  price?: number;
+  isPublished?: boolean;
+  programmeOnly?: boolean;
+  requiredSkills?: string[];
+  grantedSkills?: string[];
+}
 
 export interface ReorderItem {
   id: string;
   order: number;
 }
 
-export async function getCourses(levelId?: string): Promise<Course[]> {
-  const url = levelId
-    ? `/api/admin/courses?levelId=${levelId}`
-    : `/api/admin/courses`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Failed to fetch courses");
-  return res.json();
+export function courseProgramme(course: Pick<Course, "programmeId">): CourseProgrammeRef | null {
+  return typeof course.programmeId === "object" && course.programmeId ? course.programmeId : null;
 }
 
-export async function getCourse(courseId: string): Promise<Course> {
-  const res = await fetch(`/api/admin/courses/${courseId}`);
-  if (!res.ok) throw new Error("Failed to fetch course");
-  return res.json();
+export function courseProgrammeLevelName(course: Pick<Course, "programmeId" | "programmeLevelId">): string | null {
+  const programme = courseProgramme(course);
+  if (!programme || !course.programmeLevelId) return null;
+  return programme.levels?.find((level) => level._id === course.programmeLevelId)?.name ?? null;
 }
 
-export async function createCourse(payload: CreateCoursePayload): Promise<Course> {
-  const res = await fetch("/api/admin/courses", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to create course");
-  }
-  return res.json();
+export function difficultyName(course: Pick<Course, "levelId">): string | null {
+  return typeof course.levelId === "object" && course.levelId ? course.levelId.name : null;
 }
 
-export async function updateCourse(
-  courseId: string,
-  payload: UpdateCoursePayload
-): Promise<Course> {
-  const res = await fetch(`/api/admin/courses/${courseId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to update course");
-  }
-  return res.json();
+export function getCourses(levelId?: string): Promise<Course[]> {
+  const url = levelId ? `/api/admin/courses?levelId=${encodeURIComponent(levelId)}` : "/api/admin/courses";
+  return request<Course[]>(url, undefined, "Courses couldn't be loaded.");
+}
+
+export function getCourse(courseId: string): Promise<Course> {
+  return request<Course>(`/api/admin/courses/${courseId}`, undefined, "This course couldn't be loaded.");
+}
+
+export function createCourse(payload: CreateCoursePayload): Promise<Course> {
+  return request<Course>("/api/admin/courses", jsonBody(payload), "The course wasn't created.");
+}
+
+export function updateCourse(courseId: string, payload: UpdateCoursePayload): Promise<Course> {
+  return request<Course>(`/api/admin/courses/${courseId}`, jsonBody(payload, "PATCH"), "The course wasn't saved.");
 }
 
 export async function deleteCourse(courseId: string): Promise<void> {
-  const res = await fetch(`/api/admin/courses/${courseId}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("Failed to delete course");
+  await request<void>(`/api/admin/courses/${courseId}`, { method: "DELETE" }, "The course wasn't deleted.");
 }
 
-export async function toggleCoursePublish(courseId: string): Promise<Course> {
-  const res = await fetch(`/api/admin/courses/${courseId}/publish`, { method: "PATCH" });
-  if (!res.ok) throw new Error("Failed to toggle publish status");
-  return res.json();
+export function toggleCoursePublish(courseId: string): Promise<Course> {
+  return request<Course>(`/api/admin/courses/${courseId}/publish`, { method: "PATCH" }, "The course's status wasn't changed.");
 }
 
 export async function reorderCourses(items: ReorderItem[]): Promise<void> {
-  const res = await fetch("/api/admin/courses/reorder", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items }),
-  });
-  if (!res.ok) throw new Error("Failed to reorder courses");
+  await request<void>("/api/admin/courses/reorder", jsonBody({ items }, "PATCH"), "The new order wasn't saved.");
 }
 
-export async function uploadCourseThumbnail(
-  courseId: string,
-  file: File,
-  onProgress?: (pct: number) => void
-): Promise<Course> {
-  return new Promise((resolve, reject) => {
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/admin/courses/${courseId}/thumbnail`);
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && onProgress) {
-        onProgress(Math.round((e.loaded / e.total) * 100));
-      }
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(JSON.parse(xhr.responseText));
-      } else {
-        reject(new Error("Upload failed"));
-      }
-    };
-
-    xhr.onerror = () => reject(new Error("Upload failed"));
-    xhr.send(formData);
-  });
+export function uploadCourseThumbnail(courseId: string, file: File, onProgress?: (percent: number) => void): Promise<Course> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return uploadWithProgress<Course>(`/api/admin/courses/${courseId}/thumbnail`, formData, onProgress, "The thumbnail didn't upload.");
 }

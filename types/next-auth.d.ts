@@ -9,24 +9,36 @@ declare module "next-auth" {
       image?: string | null;
     };
     newUser?: boolean;
+    /** Highest role */
     role?: string;
+    /** All roles */
+    roles?: string[];
     onboardingCompleted?: boolean;
-    // We intentionally omit accessToken from the client Session type
+    studentId?: string | null;
+    // accessToken is deliberately not part of the browser session
   }
 
   interface User {
     accessToken?: string;
+    /** Milliseconds since 1970 */
+    accessTokenExpires?: number;
     newUser?: boolean;
     onboardingCompleted?: boolean;
     role?: string;
+    roles?: string[];
   }
 }
 
 declare module "next-auth/jwt" {
   interface JWT {
     accessToken?: string;
+    accessTokenExpires?: number;
     newUser?: boolean;
     onboardingCompleted?: boolean;
     role?: string;
+    roles?: string[];
+    studentId?: string | null;
+    /** When roles were last checked with the backend */
+    accessCheckedAt?: number;
   }
 }

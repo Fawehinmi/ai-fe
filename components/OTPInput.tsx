@@ -1,190 +1,122 @@
 "use client";
 
-import React, { useRef, useState, useEffect } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { Spinner } from "@/components/ui/Spinner";
+import { cn } from "@/lib/utils";
 
 interface OTPInputProps {
   length?: number;
-  onSubmit: (otp: string) => void;
+  onSubmit: (code: string) => void;
   isVerifying: boolean;
   hasError?: boolean;
 }
 
-export default function OTPInput({
-  length = 6,
-  onSubmit,
-  isVerifying,
-  hasError = false,
-}: OTPInputProps) {
-  const [otp, setOtp] = useState<string[]>(Array(length).fill(""));
-  const [activeIdx, setActiveIdx] = useState<number>(0);
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+/**
+ * Six boxes for the email code. Submits automatically when full.
+ * Supports paste and phone autofill. Give it a new `key` to clear it.
+ */
+export default function OTPInput({ length = 6, onSubmit, isVerifying, hasError = false }: OTPInputProps) {
+  const [digits, setDigits] = useState<string[]>(() => Array(length).fill(""));
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Auto-focus the first input on mount
   useEffect(() => {
-    if (inputRefs.current[0]) {
-      inputRefs.current[0].focus();
-    }
+    inputs.current[0]?.focus();
   }, []);
 
-  // Sync refs array size
-  useEffect(() => {
-    inputRefs.current = inputRefs.current.slice(0, length);
-  }, [length]);
+  function focusAt(index: number) {
+    inputs.current[Math.max(0, Math.min(length - 1, index))]?.focus();
+  }
 
-  // Handle value change
-  const handleChange = (val: string, idx: number) => {
-    const numericVal = val.replace(/[^0-9]/g, "");
-    if (!numericVal) return;
+  function commit(next: string[]) {
+    setDigits(next);
+    if (!isVerifying && next.every(Boolean)) onSubmit(next.join(""));
+  }
 
-    const singleChar = numericVal.substring(numericVal.length - 1);
-    const newOtp = [...otp];
-    newOtp[idx] = singleChar;
-    setOtp(newOtp);
+  function fillFrom(start: number, numbers: string) {
+    const next = [...digits];
+    for (let i = 0; i < numbers.length && start + i < length; i++) next[start + i] = numbers[i];
+    commit(next);
+    focusAt(Math.min(start + numbers.length, length - 1));
+  }
 
-    if (idx < length - 1) {
-      const nextInput = inputRefs.current[idx + 1];
-      if (nextInput) {
-        nextInput.focus();
-        setActiveIdx(idx + 1);
-      }
-    } else {
-      const finalOtpCode = newOtp.join("");
-      if (finalOtpCode.length === length) {
-        onSubmit(finalOtpCode);
-      }
+  function handleChange(value: string, index: number) {
+    let numbers = value.replace(/\D/g, "");
+    if (!numbers) return;
+    // Typing after an existing digit: keep only the new one.
+    if (numbers.length === 2 && digits[index] && numbers[0] === digits[index]) numbers = numbers[1];
+    if (numbers.length > 1) {
+      fillFrom(index, numbers);
+      return;
     }
-  };
+    const next = [...digits];
+    next[index] = numbers;
+    commit(next);
+    if (index < length - 1) focusAt(index + 1);
+  }
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, idx: number) => {
-    if (e.key === "Backspace") {
-      e.preventDefault();
-      const newOtp = [...otp];
-      if (otp[idx] !== "") {
-        newOtp[idx] = "";
-        setOtp(newOtp);
-      } else if (idx > 0) {
-        newOtp[idx - 1] = "";
-        setOtp(newOtp);
-        const prevInput = inputRefs.current[idx - 1];
-        if (prevInput) {
-          prevInput.focus();
-          setActiveIdx(idx - 1);
-        }
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>, index: number) {
+    if (event.key === "Backspace") {
+      event.preventDefault();
+      const next = [...digits];
+      if (next[index]) {
+        next[index] = "";
+        setDigits(next);
+      } else if (index > 0) {
+        next[index - 1] = "";
+        setDigits(next);
+        focusAt(index - 1);
       }
-    } else if (e.key === "ArrowLeft" && idx > 0) {
-      e.preventDefault();
-      inputRefs.current[idx - 1]?.focus();
-      setActiveIdx(idx - 1);
-    } else if (e.key === "ArrowRight" && idx < length - 1) {
-      e.preventDefault();
-      inputRefs.current[idx + 1]?.focus();
-      setActiveIdx(idx + 1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      focusAt(index - 1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      focusAt(index + 1);
     }
-  };
+  }
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const pastedData = e.clipboardData.getData("text").trim();
-    const numericData = pastedData.replace(/[^0-9]/g, "").substring(0, length);
-    if (!numericData) return;
-
-    const newOtp = [...otp];
-    for (let i = 0; i < length; i++) {
-      if (i < numericData.length) {
-        newOtp[i] = numericData[i];
-      }
-    }
-    setOtp(newOtp);
-
-    const focusIdx = Math.min(numericData.length, length - 1);
-    inputRefs.current[focusIdx]?.focus();
-    setActiveIdx(focusIdx);
-
-    if (numericData.length === length) {
-      onSubmit(numericData);
-    }
-  };
+  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    const numbers = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
+    if (numbers) fillFrom(0, numbers);
+  }
 
   return (
-    <div className={`flex flex-col items-center gap-4 ${hasError ? "animate-shake" : ""}`}>
-      <div className="flex gap-2 sm:gap-3 justify-center w-full">
-        {otp.map((digit, idx) => {
-          const isActive = idx === activeIdx;
-          const hasValue = digit !== "";
-
-          let borderColor = "rgba(255,255,255,0.12)";
-          let bgColor = "rgba(255,255,255,0.05)";
-          let boxShadow = "none";
-
-          if (hasError) {
-            borderColor = "#ef4444";
-            bgColor = "rgba(239,68,68,0.08)";
-          } else if (isActive) {
-            borderColor = "#155EEF";
-            bgColor = "rgba(21,94,239,0.08)";
-            boxShadow = "0 0 0 3px rgba(21,94,239,0.18)";
-          } else if (hasValue) {
-            borderColor = "rgba(21,94,239,0.50)";
-            bgColor = "rgba(21,94,239,0.06)";
-          }
-
-          return (
-            <input
-              key={idx}
-              ref={(el) => {
-                inputRefs.current[idx] = el;
-              }}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={1}
-              value={digit}
-              disabled={isVerifying}
-              onChange={(e) => handleChange(e.target.value, idx)}
-              onKeyDown={(e) => handleKeyDown(e, idx)}
-              onPaste={handlePaste}
-              onFocus={() => setActiveIdx(idx)}
-              style={{
-                width: "52px",
-                height: "60px",
-                textAlign: "center",
-                fontSize: "1.5rem",
-                fontWeight: 700,
-                fontFamily: "'Satoshi', 'Inter', monospace",
-                borderRadius: "14px",
-                border: `2px solid ${borderColor}`,
-                background: bgColor,
-                boxShadow,
-                color: "#ffffff",
-                outline: "none",
-                caretColor: "#155EEF",
-                transition: "border-color 0.2s, box-shadow 0.2s, background 0.2s",
-                transform: isActive ? "scale(1.06)" : "scale(1)",
-                opacity: isVerifying ? 0.5 : 1,
-                cursor: isVerifying ? "not-allowed" : "text",
-              }}
-              aria-label={`Digit ${idx + 1} of OTP`}
-            />
-          );
-        })}
+    <div className={cn("flex flex-col gap-3", hasError && "animate-shake")}>
+      <div role="group" aria-label="Verification code" className="flex justify-between gap-2">
+        {digits.map((digit, index) => (
+          <input
+            key={index}
+            ref={(element) => {
+              inputs.current[index] = element;
+            }}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete={index === 0 ? "one-time-code" : "off"}
+            value={digit}
+            disabled={isVerifying}
+            aria-label={`Digit ${index + 1} of ${length}`}
+            aria-invalid={hasError || undefined}
+            onChange={(event) => handleChange(event.target.value, index)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+            onPaste={handlePaste}
+            onFocus={(event) => event.target.select()}
+            className={cn(
+              "h-14 w-full min-w-0 rounded-md border bg-surface text-center text-xl font-semibold tabular-nums text-foreground caret-primary transition-colors focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/20 disabled:opacity-60",
+              hasError ? "border-danger" : digit ? "border-border-strong" : "border-border"
+            )}
+          />
+        ))}
       </div>
-
-      {/* Status message */}
-      <div className="h-5 flex items-center justify-center">
+      <div className="min-h-5 text-sm" aria-live="polite">
         {isVerifying ? (
-          <span
-            className="text-sm font-medium animate-pulse"
-            style={{ color: "#155EEF", fontFamily: "'Inter', sans-serif" }}
-          >
-            Verifying secure credentials...
+          <span className="inline-flex items-center gap-2 text-muted-foreground">
+            <Spinner />
+            Checking your code
           </span>
         ) : hasError ? (
-          <span
-            className="text-sm font-medium"
-            style={{ color: "#ef4444", fontFamily: "'Inter', sans-serif" }}
-          >
-            Incorrect code. Please try again.
-          </span>
+          <span className="text-danger">That code didn&apos;t match. Check your email and enter it again.</span>
         ) : null}
       </div>
     </div>

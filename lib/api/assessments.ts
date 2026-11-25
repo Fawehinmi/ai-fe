@@ -1,3 +1,5 @@
+import { jsonBody, request, requestOrNull } from "./http";
+
 export type AssessmentType = "quiz" | "assignment";
 
 export interface Assessment {
@@ -34,74 +36,30 @@ export interface UpdateAssessmentPayload {
   dueInDays?: number;
 }
 
-export async function getAssessment(lessonId: string): Promise<Assessment | null> {
-  const res = await fetch(`/api/admin/lessons/${lessonId}/assessment`);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error("Failed to fetch assessment");
-  return res.json();
+export function getAssessment(lessonId: string): Promise<Assessment | null> {
+  return requestOrNull<Assessment>(`/api/admin/lessons/${lessonId}/assessment`, undefined, "The quiz couldn't be loaded.");
 }
 
-export async function createAssessment(
-  lessonId: string,
-  payload: CreateAssessmentPayload
-): Promise<Assessment> {
-  const res = await fetch(`/api/admin/lessons/${lessonId}/assessment`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to create assessment");
-  }
-  return res.json();
+export function createAssessment(lessonId: string, payload: CreateAssessmentPayload): Promise<Assessment> {
+  return request<Assessment>(`/api/admin/lessons/${lessonId}/assessment`, jsonBody(payload), "The quiz wasn't added.");
 }
 
-export async function updateAssessment(
-  assessmentId: string,
-  payload: UpdateAssessmentPayload
-): Promise<Assessment> {
-  const res = await fetch(`/api/admin/assessments/${assessmentId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to update assessment");
-  }
-  return res.json();
+export function updateAssessment(assessmentId: string, payload: UpdateAssessmentPayload): Promise<Assessment> {
+  return request<Assessment>(`/api/admin/assessments/${assessmentId}`, jsonBody(payload, "PATCH"), "The quiz settings weren't saved.");
 }
 
 export async function deleteAssessment(assessmentId: string): Promise<void> {
-  const res = await fetch(`/api/admin/assessments/${assessmentId}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("Failed to delete assessment");
+  await request<void>(`/api/admin/assessments/${assessmentId}`, { method: "DELETE" }, "The quiz wasn't deleted.");
 }
 
-export async function addQuestionsToAssessment(
-  assessmentId: string,
-  questionIds: string[]
-): Promise<Assessment> {
-  const res = await fetch(`/api/admin/assessments/${assessmentId}/questions/add`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ questionIds }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to add questions");
-  }
-  return res.json();
+export function addQuestionsToAssessment(assessmentId: string, questionIds: string[]): Promise<Assessment> {
+  return request<Assessment>(`/api/admin/assessments/${assessmentId}/questions/add`, jsonBody({ questionIds }), "The questions weren't added.");
 }
 
-export async function removeQuestionFromAssessment(
-  assessmentId: string,
-  questionId: string
-): Promise<Assessment> {
-  const res = await fetch(
+export function removeQuestionFromAssessment(assessmentId: string, questionId: string): Promise<Assessment> {
+  return request<Assessment>(
     `/api/admin/assessments/${assessmentId}/questions/${questionId}`,
-    { method: "DELETE" }
+    { method: "DELETE" },
+    "The question wasn't removed."
   );
-  if (!res.ok) throw new Error("Failed to remove question");
-  return res.json();
 }
