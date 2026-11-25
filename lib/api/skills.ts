@@ -1,3 +1,5 @@
+import { jsonBody, request } from "./http";
+
 export interface Skill {
   _id: string;
   name: string;
@@ -21,72 +23,30 @@ export interface SkillRelationshipsData {
   availableSkills: Skill[];
 }
 
-export async function getSkills(): Promise<Skill[]> {
-  const res = await fetch("/api/admin/skills");
-  if (!res.ok) throw new Error("Failed to fetch skills");
-  return res.json();
+export function getSkills(): Promise<Skill[]> {
+  return request<Skill[]>("/api/admin/skills", undefined, "Skills couldn't be loaded.");
 }
 
-export async function getSkill(skillId: string): Promise<Skill> {
-  const res = await fetch(`/api/admin/skills/${skillId}`);
-  if (!res.ok) throw new Error("Failed to fetch skill");
-  return res.json();
+export function getSkill(skillId: string): Promise<Skill> {
+  return request<Skill>(`/api/admin/skills/${skillId}`, undefined, "This skill couldn't be loaded.");
 }
 
-export async function createSkill(payload: CreateSkillPayload): Promise<Skill> {
-  const res = await fetch("/api/admin/skills", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to create skill");
-  }
-  return res.json();
+export function createSkill(payload: CreateSkillPayload): Promise<Skill> {
+  return request<Skill>("/api/admin/skills", jsonBody(payload), "The skill wasn't created.");
 }
 
-export async function updateSkill(
-  skillId: string,
-  payload: UpdateSkillPayload
-): Promise<Skill> {
-  const res = await fetch(`/api/admin/skills/${skillId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to update skill");
-  }
-  return res.json();
+export function updateSkill(skillId: string, payload: UpdateSkillPayload): Promise<Skill> {
+  return request<Skill>(`/api/admin/skills/${skillId}`, jsonBody(payload, "PATCH"), "The skill wasn't saved.");
 }
 
-export async function getSkillRelationships(skillId: string): Promise<SkillRelationshipsData> {
-  const res = await fetch(`/api/admin/skills/${skillId}/relationships`);
-  if (!res.ok) throw new Error("Failed to fetch skill relationships");
-  return res.json();
+export function getSkillRelationships(skillId: string): Promise<SkillRelationshipsData> {
+  return request<SkillRelationshipsData>(`/api/admin/skills/${skillId}/relationships`, undefined, "This skill's relationships couldn't be loaded.");
 }
 
-export async function updateSkillRelationships(
-  skillId: string,
-  impliesSkills: string[]
-): Promise<Skill> {
-  const res = await fetch(`/api/admin/skills/${skillId}/relationships`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ impliesSkills }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to update skill relationships");
-  }
-  return res.json();
+export function updateSkillRelationships(skillId: string, impliesSkills: string[]): Promise<Skill> {
+  return request<Skill>(`/api/admin/skills/${skillId}/relationships`, jsonBody({ impliesSkills }, "PUT"), "The relationships weren't saved.");
 }
 
 export async function deleteSkill(skillId: string): Promise<void> {
-  const res = await fetch(`/api/admin/skills/${skillId}`, {
-    method: "DELETE",
-  });
-  if (!res.ok) throw new Error("Failed to delete skill");
+  await request<void>(`/api/admin/skills/${skillId}`, { method: "DELETE" }, "The skill wasn't deleted.");
 }

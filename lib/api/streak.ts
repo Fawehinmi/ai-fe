@@ -1,3 +1,5 @@
+import { request } from "./http";
+
 export interface StreakData {
   streakCount: number;
   longestStreak: number;
@@ -6,26 +8,12 @@ export interface StreakData {
   isNewStreakToday?: boolean;
 }
 
-/**
- * Fetch current streak data for authenticated student.
- */
-export async function getDailyStreak(): Promise<StreakData> {
-  const res = await fetch("/api/student/streak");
-  if (!res.ok) {
-    throw new Error("Failed to fetch streak data");
-  }
-  return res.json();
+/** Current streak for the signed-in learner. */
+export function getDailyStreak(): Promise<StreakData> {
+  return request<StreakData>("/api/student/streak", undefined, "Your streak couldn't be loaded.");
 }
 
-/**
- * Record / sync daily login streak for authenticated student.
- */
-export async function recordDailyStreak(): Promise<StreakData> {
-  const res = await fetch("/api/student/streak", {
-    method: "POST",
-  });
-  if (!res.ok) {
-    throw new Error("Failed to record streak");
-  }
-  return res.json();
+/** Records today's visit and returns the updated streak. */
+export function recordDailyStreak(): Promise<StreakData> {
+  return request<StreakData>("/api/student/streak", { method: "POST" }, "Your streak couldn't be updated.");
 }

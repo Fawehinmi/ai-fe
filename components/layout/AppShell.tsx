@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -48,10 +48,26 @@ function isActive(pathname: string, item: NavItem) {
  */
 export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, fullBleedPaths = [], children }: AppShellProps) {
   const pathname = usePathname();
-  const { data: session } = useSession();
+  const router = useRouter();
+  const { data: session, status } = useSession();
+  const signingOut = useRef(false);
+
   // The menu remembers which page it was opened on, so it closes itself after navigating.
   const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
   const menuOpen = menuOpenOn === pathname;
+
+  // When the session ends (for example the backend token expired), go to sign-in
+  // and come back here afterwards.
+  useEffect(() => {
+    if (status === "unauthenticated" && !signingOut.current) {
+      router.replace(`/signin?expired=1&callbackUrl=${encodeURIComponent(pathname)}`);
+    }
+  }, [status, pathname, router]);
+
+  const handleSignOut = useCallback(() => {
+    signingOut.current = true;
+    signOut({ callbackUrl: "/signin" });
+  }, []);
 
   const name = session?.user?.name ?? null;
   const email = session?.user?.email ?? null;
@@ -74,7 +90,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="scroll-area min-h-0 flex-1">
           <SidebarNav nav={nav} pathname={pathname} />
         </div>
-        <SidebarAccount name={name} email={email} />
+        <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
@@ -112,7 +128,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="flex min-h-full flex-col">
           <SidebarNav nav={nav} pathname={pathname} />
           <div className="mt-auto">
-            <SidebarAccount name={name} email={email} />
+            <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
           </div>
         </div>
       </Dialog>
@@ -148,7 +164,7 @@ function SidebarNav({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
   );
 }
 
-function SidebarAccount({ name, email }: { name: string | null; email: string | null }) {
+function SidebarAccount({ name, email, onSignOut }: { name: string | null; email: string | null; onSignOut: () => void }) {
   return (
     <div className="border-t border-border p-3">
       <div className="flex items-center gap-3 px-2 py-2">
@@ -160,7 +176,7 @@ function SidebarAccount({ name, email }: { name: string | null; email: string | 
       </div>
       <button
         type="button"
-        onClick={() => signOut({ callbackUrl: "/signin" })}
+        onClick={onSignOut}
         className="mt-1 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
       >
         <LogOut className="size-[18px]" />

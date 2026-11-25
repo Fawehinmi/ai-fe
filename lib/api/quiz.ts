@@ -1,11 +1,10 @@
-// Quiz types for student-facing quiz experience
+import { ApiError, jsonBody, request, requestOrNull } from "./http";
 
 export interface QuizQuestion {
   _id: string;
   questionText: string;
   questionType: "multiple_choice" | "true_false" | "fill_in_the_gap";
   options?: { id: string; text: string }[];
-  // correctAnswer is not returned to student during quiz
 }
 
 export interface QuizData {
@@ -50,31 +49,20 @@ export interface QuizAttempt {
   submittedAt: string;
 }
 
-export async function getStudentQuiz(assessmentId: string): Promise<QuizData | null> {
-  const res = await fetch(`/api/student/quizzes/${assessmentId}`);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error("Failed to fetch quiz");
-  return res.json();
+export function getStudentQuiz(assessmentId: string): Promise<QuizData | null> {
+  return requestOrNull<QuizData>(`/api/student/quizzes/${assessmentId}`, undefined, "The quiz couldn't be loaded.");
 }
 
-export async function submitQuiz(
-  assessmentId: string,
-  payload: QuizAnswerPayload
-): Promise<QuizAttemptResult> {
-  const res = await fetch(`/api/student/quizzes/${assessmentId}/submit`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to submit quiz");
-  }
-  return res.json();
+export function submitQuiz(assessmentId: string, payload: QuizAnswerPayload): Promise<QuizAttemptResult> {
+  return request<QuizAttemptResult>(`/api/student/quizzes/${assessmentId}/submit`, jsonBody(payload), "Your answers weren't submitted.");
 }
 
+/** Past attempts. An empty list if they can't be loaded, so the quiz still opens. */
 export async function getQuizAttempts(assessmentId: string): Promise<QuizAttempt[]> {
-  const res = await fetch(`/api/student/quizzes/${assessmentId}/attempts`);
-  if (!res.ok) return [];
-  return res.json();
+  try {
+    return (await request<QuizAttempt[]>(`/api/student/quizzes/${assessmentId}/attempts`)) ?? [];
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return [];
+  }
 }

@@ -128,7 +128,9 @@ export default function AdminOverviewPage() {
                   <span className="flex shrink-0 flex-col items-end gap-1">
                     <span className="font-semibold tabular-nums text-foreground">{formatMoney(payment.amount)}</span>
                     {payment.status === "success" ? (
-                      <span className="text-xs text-muted-foreground">{formatDate(payment.createdAt)}</span>
+                      <span className="text-xs text-muted-foreground">{formatDate(payment.paidAt ?? payment.createdAt)}</span>
+                    ) : payment.status === "pending" ? (
+                      <Badge dot>Pending</Badge>
                     ) : (
                       <Badge tone="danger" dot>
                         Failed

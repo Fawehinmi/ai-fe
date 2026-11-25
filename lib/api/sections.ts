@@ -1,3 +1,5 @@
+import { jsonBody, request } from "./http";
+
 export interface Section {
   _id: string;
   courseId: string;
@@ -22,57 +24,22 @@ export interface ReorderItem {
   order: number;
 }
 
-export async function getSections(courseId: string): Promise<Section[]> {
-  const res = await fetch(`/api/admin/courses/${courseId}/sections`);
-  if (!res.ok) throw new Error("Failed to fetch sections");
-  return res.json();
+export function getSections(courseId: string): Promise<Section[]> {
+  return request<Section[]>(`/api/admin/courses/${courseId}/sections`, undefined, "Sections couldn't be loaded.");
 }
 
-export async function createSection(
-  courseId: string,
-  payload: CreateSectionPayload
-): Promise<Section> {
-  const res = await fetch(`/api/admin/courses/${courseId}/sections`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to create section");
-  }
-  return res.json();
+export function createSection(courseId: string, payload: CreateSectionPayload): Promise<Section> {
+  return request<Section>(`/api/admin/courses/${courseId}/sections`, jsonBody(payload), "The section wasn't added.");
 }
 
-export async function updateSection(
-  sectionId: string,
-  payload: UpdateSectionPayload
-): Promise<Section> {
-  const res = await fetch(`/api/admin/sections/${sectionId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to update section");
-  }
-  return res.json();
+export function updateSection(sectionId: string, payload: UpdateSectionPayload): Promise<Section> {
+  return request<Section>(`/api/admin/sections/${sectionId}`, jsonBody(payload, "PATCH"), "The section wasn't saved.");
 }
 
 export async function deleteSection(sectionId: string): Promise<void> {
-  const res = await fetch(`/api/admin/sections/${sectionId}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("Failed to delete section");
+  await request<void>(`/api/admin/sections/${sectionId}`, { method: "DELETE" }, "The section wasn't deleted.");
 }
 
-export async function reorderSections(
-  courseId: string,
-  items: ReorderItem[]
-): Promise<void> {
-  const res = await fetch(`/api/admin/courses/${courseId}/sections/reorder`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items }),
-  });
-  if (!res.ok) throw new Error("Failed to reorder sections");
+export async function reorderSections(courseId: string, items: ReorderItem[]): Promise<void> {
+  await request<void>(`/api/admin/courses/${courseId}/sections/reorder`, jsonBody({ items }, "PATCH"), "The new order wasn't saved.");
 }

@@ -11,11 +11,13 @@ declare module "next-auth" {
     newUser?: boolean;
     role?: string;
     onboardingCompleted?: boolean;
-    // We intentionally omit accessToken from the client Session type
+    // accessToken is deliberately not part of the browser session
   }
 
   interface User {
     accessToken?: string;
+    /** Milliseconds since 1970 */
+    accessTokenExpires?: number;
     newUser?: boolean;
     onboardingCompleted?: boolean;
     role?: string;
@@ -25,6 +27,7 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     accessToken?: string;
+    accessTokenExpires?: number;
     newUser?: boolean;
     onboardingCompleted?: boolean;
     role?: string;

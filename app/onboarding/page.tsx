@@ -1,11 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import {
   Alert,
   Button,
-  ButtonLink,
   Card,
   CheckboxField,
   Chip,
@@ -33,8 +34,11 @@ import { plural } from "@/lib/utils";
 type Step = "select" | "quiz" | "checking" | "result" | "unavailable";
 
 export default function OnboardingPage() {
+  const router = useRouter();
+  const { update } = useSession();
   const showError = useErrorDialog();
   const [step, setStep] = useState<Step>("select");
+  const [leaving, setLeaving] = useState(false);
 
   // Step 1: choose skills
   const [skills, setSkills] = useState<Skill[] | null>(null);
@@ -63,6 +67,18 @@ export default function OnboardingPage() {
   useEffect(() => {
     loadSkills();
   }, [loadSkills]);
+
+  /** Marks onboarding as finished, refreshes the session, then moves on. */
+  async function finishOnboarding(destination: string) {
+    setLeaving(true);
+    try {
+      await fetch("/api/student/onboarding-complete", { method: "POST" });
+      await update({ onboardingCompleted: true });
+    } catch {
+      // Not critical: the learner can carry on, and the next sign-in picks it up.
+    }
+    router.push(destination);
+  }
 
   const categories = useMemo(
     () => Array.from(new Set((skills ?? []).map((skill) => skill.category).filter(Boolean))).sort(),
@@ -139,14 +155,6 @@ export default function OnboardingPage() {
     }
   }
 
-  function goNext() {
-    jumpTo(position);
-  }
-
-  function goPrevious() {
-    jumpTo(position - 2);
-  }
-
   async function submitAnswers() {
     const firstMissing = allQuestions.findIndex((item) => !isAnswered(item._id));
     if (firstMissing !== -1) {
@@ -163,6 +171,8 @@ export default function OnboardingPage() {
         })),
       };
       setResult(await submitSkillPlacement(payload));
+      // The backend has already marked onboarding complete; refresh the session to match.
+      await update({ onboardingCompleted: true }).catch(() => undefined);
       setStep("result");
     } catch (error) {
       setStep("quiz");
@@ -265,9 +275,9 @@ export default function OnboardingPage() {
                         <span className="text-sm text-muted-foreground">New to all of these? Start with the foundation courses.</span>
                       )}
                       {selected.length === 0 ? (
-                        <ButtonLink href="/courses" size="lg">
+                        <Button size="lg" loading={leaving} onClick={() => finishOnboarding("/courses")}>
                           Start with foundation courses
-                        </ButtonLink>
+                        </Button>
                       ) : (
                         <Button size="lg" loading={loadingQuiz} onClick={startCheck}>
                           Check {plural(selected.length, "skill")}
@@ -339,11 +349,11 @@ export default function OnboardingPage() {
               )}
 
               <div className="mt-6 flex items-center justify-between gap-3">
-                <Button variant="secondary" icon={<ChevronLeft />} onClick={goPrevious} disabled={position === 1}>
+                <Button variant="secondary" icon={<ChevronLeft />} onClick={() => jumpTo(position - 2)} disabled={position === 1}>
                   Previous
                 </Button>
                 {position < allQuestions.length ? (
-                  <Button onClick={goNext}>Next question</Button>
+                  <Button onClick={() => jumpTo(position)}>Next question</Button>
                 ) : (
                   <Button onClick={submitAnswers}>Submit answers</Button>
                 )}
@@ -366,7 +376,9 @@ export default function OnboardingPage() {
               description="You can start learning now. Courses that need these skills stay locked until you finish the courses that teach them."
               action={
                 <>
-                  <ButtonLink href="/courses">Browse courses</ButtonLink>
+                  <Button loading={leaving} onClick={() => finishOnboarding("/courses")}>
+                    Browse courses
+                  </Button>
                   <Button variant="secondary" onClick={() => setStep("select")}>
                     Choose different skills
                   </Button>
@@ -375,14 +387,22 @@ export default function OnboardingPage() {
             />
           )}
 
-          {step === "result" && result && <Result result={result} />}
+          {step === "result" && result && <Result result={result} leaving={leaving} onContinue={finishOnboarding} />}
         </div>
       </main>
     </div>
   );
 }
 
-function Result({ result }: { result: SkillPlacementResult }) {
+function Result({
+  result,
+  leaving,
+  onContinue,
+}: {
+  result: SkillPlacementResult;
+  leaving: boolean;
+  onContinue: (destination: string) => void;
+}) {
   const mastered = result.verdicts.filter((verdict) => verdict.passed).length;
 
   return (
@@ -400,11 +420,7 @@ function Result({ result }: { result: SkillPlacementResult }) {
         <ul className="divide-y divide-border">
           {result.verdicts.map((verdict) => (
             <li key={verdict.skillId} className="flex items-center gap-3 px-5 py-4">
-              {verdict.passed ? (
-                <CheckCircle className="size-5 text-success" />
-              ) : (
-                <XCircle className="size-5 text-muted-foreground" />
-              )}
+              {verdict.passed ? <CheckCircle className="size-5 text-success" /> : <XCircle className="size-5 text-muted-foreground" />}
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-foreground">{verdict.skillName}</p>
                 <p className="text-sm text-muted-foreground">
@@ -420,12 +436,12 @@ function Result({ result }: { result: SkillPlacementResult }) {
       </Card>
 
       <div className="mt-8 flex flex-wrap gap-3">
-        <ButtonLink href="/courses" size="lg">
+        <Button size="lg" loading={leaving} onClick={() => onContinue("/courses")}>
           See your courses
-        </ButtonLink>
-        <ButtonLink href="/dashboard" size="lg" variant="secondary">
+        </Button>
+        <Button size="lg" variant="secondary" disabled={leaving} onClick={() => onContinue("/dashboard")}>
           Go to dashboard
-        </ButtonLink>
+        </Button>
       </div>
     </div>
   );

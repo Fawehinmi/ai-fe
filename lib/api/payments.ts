@@ -1,16 +1,19 @@
+import { request } from "./http";
+
+export type PaymentStatus = "pending" | "success" | "failed";
+
 export interface AdminPayment {
   _id: string;
-  userId: { _id: string; email?: string; firstName?: string; lastName?: string; name?: string } | string;
+  userId: { _id: string; email?: string; firstName?: string; lastName?: string } | string;
   courseId: { _id: string; title?: string; thumbnail?: string } | string;
   type: string;
   reference: string;
   amount: number;
-  status: string;
+  status: PaymentStatus | string;
   createdAt: string;
+  paidAt?: string;
 }
 
-export async function getAllPayments(): Promise<AdminPayment[]> {
-  const res = await fetch("/api/admin/payments");
-  if (!res.ok) throw new Error("Payments couldn't be loaded. Check your connection and try again.");
-  return res.json();
+export function getAllPayments(): Promise<AdminPayment[]> {
+  return request<AdminPayment[]>("/api/admin/payments", undefined, "Payments couldn't be loaded.");
 }

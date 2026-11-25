@@ -1,3 +1,5 @@
+import { jsonBody, request } from "./http";
+
 export type QuestionType = "multiple_choice" | "fill_in_the_gap";
 export type GradingStrategy = "exact" | "fuzzy" | "ai";
 
@@ -34,7 +36,7 @@ export interface CreateQuestionPayload {
   isActive?: boolean;
 }
 
-export interface UpdateQuestionPayload extends Partial<Omit<CreateQuestionPayload, "levelId">> {}
+export type UpdateQuestionPayload = Partial<Omit<CreateQuestionPayload, "levelId">>;
 
 export interface GenerateQuestionsPayload {
   levelId: string;
@@ -42,69 +44,30 @@ export interface GenerateQuestionsPayload {
   questionTypes: QuestionType[];
 }
 
-export async function getQuestions(levelId: string): Promise<PlacementQuestion[]> {
-  const res = await fetch(`/api/admin/placement-questions?levelId=${levelId}`);
-  if (!res.ok) throw new Error("Failed to fetch questions");
-  return res.json();
+export function getQuestions(levelId: string): Promise<PlacementQuestion[]> {
+  return request<PlacementQuestion[]>(
+    `/api/admin/placement-questions?levelId=${encodeURIComponent(levelId)}`,
+    undefined,
+    "Questions couldn't be loaded."
+  );
 }
 
-export async function createQuestion(
-  payload: CreateQuestionPayload
-): Promise<PlacementQuestion> {
-  const res = await fetch("/api/admin/placement-questions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to create question");
-  }
-  return res.json();
+export function createQuestion(payload: CreateQuestionPayload): Promise<PlacementQuestion> {
+  return request<PlacementQuestion>("/api/admin/placement-questions", jsonBody(payload), "The question wasn't created.");
 }
 
-export async function updateQuestion(
-  id: string,
-  payload: UpdateQuestionPayload
-): Promise<PlacementQuestion> {
-  const res = await fetch(`/api/admin/placement-questions/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to update question");
-  }
-  return res.json();
+export function updateQuestion(id: string, payload: UpdateQuestionPayload): Promise<PlacementQuestion> {
+  return request<PlacementQuestion>(`/api/admin/placement-questions/${id}`, jsonBody(payload, "PATCH"), "The question wasn't saved.");
 }
 
 export async function deleteQuestion(id: string): Promise<void> {
-  const res = await fetch(`/api/admin/placement-questions/${id}`, {
-    method: "DELETE",
-  });
-  if (!res.ok) throw new Error("Failed to delete question");
+  await request<void>(`/api/admin/placement-questions/${id}`, { method: "DELETE" }, "The question wasn't deleted.");
 }
 
-export async function activateQuestion(id: string): Promise<PlacementQuestion> {
-  const res = await fetch(`/api/admin/placement-questions/${id}/activate`, {
-    method: "PATCH",
-  });
-  if (!res.ok) throw new Error("Failed to activate question");
-  return res.json();
+export function activateQuestion(id: string): Promise<PlacementQuestion> {
+  return request<PlacementQuestion>(`/api/admin/placement-questions/${id}/activate`, { method: "PATCH" }, "The question wasn't activated.");
 }
 
-export async function generateQuestions(
-  payload: GenerateQuestionsPayload
-): Promise<PlacementQuestion[]> {
-  const res = await fetch("/api/admin/placement-questions/generate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to generate questions");
-  }
-  return res.json();
+export function generateQuestions(payload: GenerateQuestionsPayload): Promise<PlacementQuestion[]> {
+  return request<PlacementQuestion[]>("/api/admin/placement-questions/generate", jsonBody(payload), "Questions weren't generated.");
 }

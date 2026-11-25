@@ -1,3 +1,5 @@
+import { jsonBody, request } from "./http";
+
 export interface LearnerLevel {
   _id: string;
   name: string;
@@ -15,50 +17,24 @@ export interface CreateLevelPayload {
   isActive?: boolean;
 }
 
-export interface UpdateLevelPayload extends Partial<CreateLevelPayload> {}
+export type UpdateLevelPayload = Partial<CreateLevelPayload>;
 
-export async function getLevels(): Promise<LearnerLevel[]> {
-  const res = await fetch("/api/admin/levels");
-  if (!res.ok) throw new Error("Failed to fetch levels");
-  return res.json();
+export function getLevels(): Promise<LearnerLevel[]> {
+  return request<LearnerLevel[]>("/api/admin/levels", undefined, "Levels couldn't be loaded.");
 }
 
-export async function getLevel(id: string): Promise<LearnerLevel> {
-  const res = await fetch(`/api/admin/levels/${id}`);
-  if (!res.ok) throw new Error("Failed to fetch level");
-  return res.json();
+export function getLevel(id: string): Promise<LearnerLevel> {
+  return request<LearnerLevel>(`/api/admin/levels/${id}`, undefined, "This level couldn't be loaded.");
 }
 
-export async function createLevel(payload: CreateLevelPayload): Promise<LearnerLevel> {
-  const res = await fetch("/api/admin/levels", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to create level");
-  }
-  return res.json();
+export function createLevel(payload: CreateLevelPayload): Promise<LearnerLevel> {
+  return request<LearnerLevel>("/api/admin/levels", jsonBody(payload), "The level wasn't created.");
 }
 
-export async function updateLevel(
-  id: string,
-  payload: UpdateLevelPayload
-): Promise<LearnerLevel> {
-  const res = await fetch(`/api/admin/levels/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message ?? "Failed to update level");
-  }
-  return res.json();
+export function updateLevel(id: string, payload: UpdateLevelPayload): Promise<LearnerLevel> {
+  return request<LearnerLevel>(`/api/admin/levels/${id}`, jsonBody(payload, "PATCH"), "The level wasn't saved.");
 }
 
 export async function deleteLevel(id: string): Promise<void> {
-  const res = await fetch(`/api/admin/levels/${id}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("Failed to delete level");
+  await request<void>(`/api/admin/levels/${id}`, { method: "DELETE" }, "The level wasn't deleted.");
 }

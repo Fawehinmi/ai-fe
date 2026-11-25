@@ -9,12 +9,20 @@ import { requestOtp } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthDone, CodeStep } from "@/components/auth/CodeStep";
 import { AuthDivider, SocialButtons } from "@/components/auth/SocialButtons";
-import { Button, Field, Input, Spinner, useErrorDialog } from "@/components/ui";
+import { Alert, Button, Field, Input, Spinner, useErrorDialog } from "@/components/ui";
 import { Mail } from "@/components/ui/icons";
 import { homePathFor, safeCallbackUrl } from "@/lib/routes";
 import { siteConfig } from "@/lib/site-config";
 
 type Step = "email" | "code" | "done";
+
+/** Messages for errors Auth.js sends back to this page as ?error=... */
+function describeAuthError(code: string | null): string | null {
+  if (!code) return null;
+  if (code === "AccessDenied") return "Google or GitHub sign-in didn't work. Try again, or use your email instead.";
+  if (code === "OAuthAccountNotLinked") return "This email is already linked to a different sign-in method. Use the method you used before.";
+  return "Sign-in didn't work. Try again, or use your email instead.";
+}
 
 export default function SignInPage() {
   return (
@@ -36,6 +44,8 @@ function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
+  const authError = describeAuthError(searchParams.get("error"));
+  const sessionExpired = searchParams.get("expired") === "1";
   const showError = useErrorDialog();
 
   const [step, setStep] = useState<Step>("email");
@@ -97,6 +107,17 @@ function SignInContent() {
         <div className="animate-fade-in">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Sign in</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">Pick up where you left off.</p>
+
+          {sessionExpired && !authError && (
+            <Alert tone="info" className="mt-6">
+              Your session ended. Sign in again to continue.
+            </Alert>
+          )}
+          {authError && (
+            <Alert tone="danger" className="mt-6">
+              {authError}
+            </Alert>
+          )}
 
           <div className="mt-8">
             <SocialButtons redirectTo={callbackUrl ?? "/welcome"} disabled={sending} />

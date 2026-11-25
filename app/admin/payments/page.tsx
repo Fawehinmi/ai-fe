@@ -17,20 +17,33 @@ import {
   TH,
   THead,
   TR,
+  type BadgeTone,
 } from "@/components/ui";
-import { CheckCircle, CreditCard, Search, Wallet, XCircle } from "@/components/ui/icons";
+import { CheckCircle, Clock, CreditCard, Search, Wallet } from "@/components/ui/icons";
 import { getAllPayments, type AdminPayment } from "@/lib/api/payments";
 import { formatDate, formatMoney, refField } from "@/lib/utils";
 
-type StatusFilter = "all" | "success" | "failed";
+type StatusFilter = "all" | "success" | "pending" | "failed";
 
 const filters: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "success", label: "Paid" },
+  { value: "pending", label: "Pending" },
   { value: "failed", label: "Failed" },
 ];
 
-function learnerOf(payment: AdminPayment) {
+const statusDisplay: Record<string, { label: string; tone: BadgeTone }> = {
+  success: { label: "Paid", tone: "success" },
+  pending: { label: "Pending", tone: "neutral" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+function learnerName(payment: AdminPayment): string {
+  const name = [refField(payment.userId, "firstName"), refField(payment.userId, "lastName")].filter(Boolean).join(" ");
+  return name || "No name";
+}
+
+function learnerEmail(payment: AdminPayment): string {
   return refField(payment.userId, "email") ?? (typeof payment.userId === "string" ? payment.userId : "Unknown learner");
 }
 
@@ -58,11 +71,13 @@ export default function AdminPaymentsPage() {
     return (payments ?? []).filter((payment) => {
       if (status !== "all" && payment.status !== status) return false;
       if (!term) return true;
-      return [learnerOf(payment), refField(payment.courseId, "title") ?? "", payment.reference].some((value) => value.toLowerCase().includes(term));
+      return [learnerName(payment), learnerEmail(payment), refField(payment.courseId, "title") ?? "", payment.reference].some((value) =>
+        value.toLowerCase().includes(term)
+      );
     });
   }, [payments, query, status]);
 
-  const header = <PageHeader title="Payments" description="Every course purchase on the platform." />;
+  const header = <PageHeader title="Payments" description="Every course purchase on the platform, including checkouts that weren't finished." />;
 
   if (failed) {
     return (
@@ -90,10 +105,14 @@ export default function AdminPaymentsPage() {
     );
   }
 
-  const successful = payments.filter((payment) => payment.status === "success");
-  const failedCount = payments.filter((payment) => payment.status === "failed").length;
-  const revenue = successful.reduce((sum, payment) => sum + payment.amount, 0);
-  const counts: Record<StatusFilter, number> = { all: payments.length, success: successful.length, failed: failedCount };
+  const paid = payments.filter((payment) => payment.status === "success");
+  const counts: Record<StatusFilter, number> = {
+    all: payments.length,
+    success: paid.length,
+    pending: payments.filter((payment) => payment.status === "pending").length,
+    failed: payments.filter((payment) => payment.status === "failed").length,
+  };
+  const revenue = paid.reduce((sum, payment) => sum + payment.amount, 0);
 
   return (
     <>
@@ -101,8 +120,8 @@ export default function AdminPaymentsPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Revenue" value={formatMoney(revenue)} icon={<Wallet />} />
-        <Stat label="Successful" value={successful.length} icon={<CheckCircle />} tone="success" />
-        <Stat label="Failed" value={failedCount} icon={<XCircle />} tone={failedCount > 0 ? "danger" : "default"} />
+        <Stat label="Paid" value={counts.success} icon={<CheckCircle />} tone="success" />
+        <Stat label="Unfinished checkouts" value={counts.pending} icon={<Clock />} hint={`${counts.failed} failed`} />
       </div>
 
       {payments.length === 0 ? (
@@ -111,18 +130,18 @@ export default function AdminPaymentsPage() {
         </Card>
       ) : (
         <>
-          <div className="mb-4 mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mb-4 mt-8 flex flex-col gap-3 lg:flex-row lg:items-center">
             <div className="flex-1">
               <Input
                 type="search"
                 aria-label="Search payments"
-                placeholder="Search by email, course or reference"
+                placeholder="Search by name, email, course or reference"
                 icon={<Search />}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 overflow-x-auto pb-1">
               {filters.map((option) => (
                 <Chip key={option.value} selected={status === option.value} count={counts[option.value]} onClick={() => setStatus(option.value)}>
                   {option.label}
@@ -149,14 +168,15 @@ export default function AdminPaymentsPage() {
               </THead>
               <TBody>
                 {visible.map((payment) => {
-                  const paid = payment.status === "success";
+                  const display = statusDisplay[payment.status] ?? { label: payment.status, tone: "neutral" as BadgeTone };
                   return (
                     <TR key={payment._id}>
                       <TD label="Date">
-                        <span className="whitespace-nowrap text-muted-foreground">{formatDate(payment.createdAt)}</span>
+                        <span className="whitespace-nowrap text-muted-foreground">{formatDate(payment.paidAt ?? payment.createdAt)}</span>
                       </TD>
                       <TD label="Learner">
-                        <span className="break-all text-foreground">{learnerOf(payment)}</span>
+                        <span className="block text-foreground">{learnerName(payment)}</span>
+                        <span className="block break-all text-xs text-muted-foreground">{learnerEmail(payment)}</span>
                       </TD>
                       <TD label="Course">
                         <span className="text-foreground">{refField(payment.courseId, "title") ?? "Course"}</span>
@@ -168,8 +188,8 @@ export default function AdminPaymentsPage() {
                         <span className="font-semibold tabular-nums text-foreground">{formatMoney(payment.amount)}</span>
                       </TD>
                       <TD label="Status">
-                        <Badge tone={paid ? "success" : "danger"} dot>
-                          {paid ? "Paid" : "Failed"}
+                        <Badge tone={display.tone} dot>
+                          {display.label}
                         </Badge>
                       </TD>
                     </TR>
