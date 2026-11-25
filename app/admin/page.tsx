@@ -6,7 +6,7 @@ import { Badge, ButtonLink, Card, CardHeader, ErrorState, PageHeader, PageLoader
 import { BarChart, BookOpen, ChevronRight, Plus, Target, Wallet } from "@/components/ui/icons";
 import { getCourses, type Course } from "@/lib/api/courses";
 import { getLevels, type LearnerLevel } from "@/lib/api/learner-levels";
-import { getAllPayments, type AdminPayment } from "@/lib/api/payments";
+import { getAllPayments, paymentLabel, type AdminPayment } from "@/lib/api/payments";
 import { getSkills, type Skill } from "@/lib/api/skills";
 import { formatDate, formatMoney, plural, refField } from "@/lib/utils";
 
@@ -122,7 +122,7 @@ export default function AdminOverviewPage() {
               {recentPayments.map((payment) => (
                 <li key={payment._id} className="flex items-center justify-between gap-3 py-3 text-sm">
                   <span className="min-w-0">
-                    <span className="block truncate font-medium text-foreground">{refField(payment.courseId, "title") ?? "Course"}</span>
+                    <span className="block truncate font-medium text-foreground">{paymentLabel(payment)}</span>
                     <span className="block truncate text-muted-foreground">{refField(payment.userId, "email") ?? "Unknown learner"}</span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">

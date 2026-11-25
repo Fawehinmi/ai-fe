@@ -486,6 +486,7 @@ function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage
   const [description, setDescription] = useState(course.description ?? "");
   const [levelId, setLevelId] = useState(currentLevelId);
   const [price, setPrice] = useState(String(course.price ?? 0));
+  const [programmeOnly, setProgrammeOnly] = useState(Boolean(course.programmeOnly));
   const [required, setRequired] = useState(idsOf(course.requiredSkills));
   const [granted, setGranted] = useState(idsOf(course.grantedSkills));
   const [difficulties, setDifficulties] = useState<{ _id: string; name: string }[]>([]);
@@ -518,7 +519,7 @@ function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage
         levelId,
         requiredSkills: required,
         grantedSkills: granted,
-        ...(canManage ? { price: Math.max(0, Number(price) || 0) } : {}),
+        ...(canManage ? { price: Math.max(0, Number(price) || 0), programmeOnly } : {}),
       });
       onSaved(updated);
       toast.success("Course details saved");
@@ -570,6 +571,15 @@ function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage
           </Field>
         ) : (
           <p className="text-sm text-muted-foreground">Price: {course.price > 0 ? formatMoney(course.price) : "Free"}</p>
+        )}
+        {canManage && courseProgramme(course) && (
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={programmeOnly} onChange={(event) => setProgrammeOnly(event.target.checked)} />
+            <span>
+              <span className="block font-medium text-foreground">Programme students only</span>
+              <span className="block text-muted-foreground">When on, this course can&apos;t be bought on its own.</span>
+            </span>
+          </label>
         )}
 
         <div className="space-y-2">

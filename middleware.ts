@@ -3,7 +3,27 @@ import { auth } from "@/auth";
 import { hasRole, isStaff, rolesOf, ROLES, staffHomeFor, type Role } from "@/lib/roles";
 import { homePathFor } from "@/lib/routes";
 
-const PROTECTED = ["/dashboard", "/courses", "/learn", "/payments", "/profile", "/onboarding", "/welcome", "/admin"];
+const PROTECTED = [
+  "/dashboard",
+  "/courses",
+  "/learn",
+  "/activities",
+  "/grades",
+  "/notifications",
+  "/announcements",
+  "/discussions",
+  "/payments",
+  "/profile",
+  "/onboarding",
+  "/welcome",
+  "/admin",
+  "/my-programmes",
+  "/schedule",
+  "/apply",
+  "/applications",
+  "/programme-payment",
+  "/admission-letter",
+];
 const AUTH_PAGES = ["/signin", "/signup"];
 
 /** Who can open which part of the staff area. The first matching prefix wins. */
@@ -15,6 +35,8 @@ const STAFF_RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/admin/skills", roles: [ROLES.ADMIN] },
   { prefix: "/admin/programmes", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { prefix: "/admin/cohorts", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin/applications", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { prefix: "/admin/learners", roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { prefix: "/admin", roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
 ];
 
@@ -26,7 +48,6 @@ export default auth((req) => {
   const { pathname, search } = req.nextUrl;
   const session = req.auth;
 
-  // Signed-in people don't need the sign-in pages
   if (AUTH_PAGES.some((page) => under(pathname, page))) {
     return session ? NextResponse.redirect(new URL(homePathFor(session), req.nextUrl)) : NextResponse.next();
   }
@@ -42,8 +63,6 @@ export default auth((req) => {
   if (under(pathname, "/admin")) {
     const roles = rolesOf(session);
     if (!isStaff(roles)) return NextResponse.redirect(new URL(homePathFor(session), req.nextUrl));
-
-    // The overview is for admins; other staff start on their own page
     if (pathname === "/admin" && !hasRole(roles, ROLES.ADMIN)) {
       return NextResponse.redirect(new URL(staffHomeFor(roles), req.nextUrl));
     }

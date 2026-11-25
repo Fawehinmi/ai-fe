@@ -4,15 +4,37 @@ import { useSession } from "next-auth/react";
 import type { ReactNode } from "react";
 import { AppShell, type NavItem } from "@/components/layout/AppShell";
 import { BarChart, BookOpen, CreditCard, Target } from "@/components/ui/icons";
-import { CalendarDays, GraduationCap, Layers, Settings, Users } from "@/components/ui/icons-extra";
+import {
+  CalendarDays,
+  ClipboardCheck,
+  Flag,
+  GraduationCap,
+  Layers,
+  ListChecks,
+  Megaphone,
+  MessageSquare,
+  PenCheck,
+  Presentation,
+  Settings,
+  UserCheck,
+  Users,
+} from "@/components/ui/icons-extra";
 import { hasRole, rolesOf, ROLES, staffAreaLabel, staffHomeFor, type Role } from "@/lib/roles";
 
 /** Each item lists the roles that see it. Super admins see everything. */
 const STAFF_NAV: (NavItem & { roles: Role[] })[] = [
   { href: "/admin", label: "Overview", icon: BarChart, exact: true, roles: [ROLES.ADMIN] },
+  { href: "/admin/applications", label: "Applications", icon: ClipboardCheck, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { href: "/admin/learners", label: "Learners", icon: UserCheck, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/programmes", label: "Programmes", icon: GraduationCap, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/cohorts", label: "Cohorts", icon: CalendarDays, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { href: "/admin/classes", label: "Classes", icon: Presentation, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
   { href: "/admin/courses", label: "Courses", icon: BookOpen, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
+  { href: "/admin/assessments", label: "Assessments", icon: ListChecks, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
+  { href: "/admin/marking", label: "Marking", icon: PenCheck, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
+  { href: "/admin/discussions", label: "Discussions", icon: MessageSquare, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
+  { href: "/admin/announcements", label: "Announcements", icon: Megaphone, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
+  { href: "/admin/reports", label: "Reports", icon: Flag, roles: [ROLES.ADMIN, ROLES.COORDINATOR, ROLES.INSTRUCTOR] },
   { href: "/admin/skills", label: "Skills", icon: Target, roles: [ROLES.ADMIN] },
   { href: "/admin/levels", label: "Difficulty", icon: Layers, roles: [ROLES.ADMIN] },
   { href: "/admin/users", label: "People", icon: Users, roles: [ROLES.ADMIN] },

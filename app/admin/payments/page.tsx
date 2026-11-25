@@ -20,7 +20,7 @@ import {
   type BadgeTone,
 } from "@/components/ui";
 import { CheckCircle, Clock, CreditCard, Search, Wallet } from "@/components/ui/icons";
-import { getAllPayments, type AdminPayment } from "@/lib/api/payments";
+import { getAllPayments, paymentLabel, type AdminPayment } from "@/lib/api/payments";
 import { formatDate, formatMoney, refField } from "@/lib/utils";
 
 type StatusFilter = "all" | "success" | "pending" | "failed";
@@ -71,7 +71,7 @@ export default function AdminPaymentsPage() {
     return (payments ?? []).filter((payment) => {
       if (status !== "all" && payment.status !== status) return false;
       if (!term) return true;
-      return [learnerName(payment), learnerEmail(payment), refField(payment.courseId, "title") ?? "", payment.reference].some((value) =>
+      return [learnerName(payment), learnerEmail(payment), paymentLabel(payment), payment.reference].some((value) =>
         value.toLowerCase().includes(term)
       );
     });
@@ -160,7 +160,7 @@ export default function AdminPaymentsPage() {
                 <tr>
                   <TH>Date</TH>
                   <TH>Learner</TH>
-                  <TH>Course</TH>
+                  <TH>For</TH>
                   <TH>Reference</TH>
                   <TH align="right">Amount</TH>
                   <TH>Status</TH>
@@ -179,7 +179,7 @@ export default function AdminPaymentsPage() {
                         <span className="block break-all text-xs text-muted-foreground">{learnerEmail(payment)}</span>
                       </TD>
                       <TD label="Course">
-                        <span className="text-foreground">{refField(payment.courseId, "title") ?? "Course"}</span>
+                        <span className="text-foreground">{paymentLabel(payment)}</span>
                       </TD>
                       <TD label="Reference">
                         <span className="break-all font-mono text-xs text-muted-foreground">{payment.reference}</span>

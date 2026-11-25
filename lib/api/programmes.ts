@@ -44,6 +44,13 @@ export interface Programme {
   levels: ProgrammeLevel[];
   isPublished: boolean;
   order: number;
+  /** Anyone can pay and learn on their own */
+  selfPacedOpen?: boolean;
+  selfPacedPrice?: number;
+  /** Self-paced access period, in months */
+  accessMonths?: number;
+  /** 0 means renewal isn't offered */
+  renewalPrice?: number;
 }
 
 export interface ProgrammeListItem extends Programme {
@@ -82,6 +89,10 @@ export type ProgrammeInput = Partial<
     | "learningModes"
     | "coverImage"
     | "order"
+    | "selfPacedOpen"
+    | "selfPacedPrice"
+    | "accessMonths"
+    | "renewalPrice"
   >
 >;
 

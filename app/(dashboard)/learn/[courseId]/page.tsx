@@ -1,31 +1,18 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import QuizPlayer from "@/components/QuizPlayer";
-import { useTheme } from "@/components/theme/use-theme";
-import {
-  Alert,
-  Button,
-  ButtonLink,
-  Card,
-  Dialog,
-  EmptyState,
-  ErrorState,
-  IconButton,
-  PageLoader,
-  PathStep,
-  PathSteps,
-  Progress,
-  Skeleton,
-  Spinner,
-  buttonClasses,
-  useErrorDialog,
-} from "@/components/ui";
-import { BookOpen, Check, CheckCircle, ChevronLeft, Clock, Download, FileText, ListChecks, Lock, Paperclip, PlayCircle } from "@/components/ui/icons";
+import { Alert, Button, ButtonLink, Card, EmptyState, ErrorState, PageLoader, useErrorDialog } from "@/components/ui";
+import { Dialog } from "@/components/ui/Dialog";
+import { CheckCircle } from "@/components/ui/icons";
+import { Lock } from "@/components/ui/icons-extra";
+import { CourseOutline, type OutlineModule } from "@/components/learn/CourseOutline";
+import { LessonContent } from "@/components/learn/LessonContent";
+import { LessonQuiz } from "@/components/learn/LessonQuiz";
+import { listCourseActivities, type LearnerActivityListItem } from "@/lib/api/learner-activities";
+import { CONTENT_TYPE_LABELS, type Lesson } from "@/lib/api/lessons";
 import {
   getMyEnrollment,
   getStudentCourse,
@@ -36,153 +23,118 @@ import {
   type Course,
   type Enrollment,
 } from "@/lib/api/student";
-import { siteConfig } from "@/lib/site-config";
-import { cn, errorMessage, plural } from "@/lib/utils";
 
-const MarkdownViewer = dynamic(() => import("@uiw/react-md-editor").then((mod) => mod.default.Markdown), {
-  ssr: false,
-  loading: () => (
-    <div className="space-y-3">
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-11/12" />
-      <Skeleton className="h-4 w-4/5" />
-    </div>
-  ),
-});
-
-interface Section {
-  _id: string;
-  title: string;
+function formatOpening(date: string): string {
+  return new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long" }).format(new Date(date));
 }
 
-interface Lesson {
-  _id: string;
-  title: string;
-  contentType: "video" | "text" | "file";
-  videoUrl?: string;
-  textContent?: string;
-  fileUrl?: string;
-  estimatedDuration?: number;
-  assessmentId?: string;
-}
-
-const typeLabels: Record<Lesson["contentType"], string> = { video: "Video", text: "Reading", file: "Resource" };
-const typeIcons = { video: PlayCircle, text: FileText, file: Paperclip };
-
-function fileNameFrom(url: string) {
-  const last = url.split("/").pop()?.split("?")[0] ?? "";
-  try {
-    return decodeURIComponent(last) || "Lesson file";
-  } catch {
-    return last || "Lesson file";
-  }
-}
-
-export default function LearnPage({ params }: { params: Promise<{ courseId: string }> }) {
+export default function LearnPage() {
   return (
     <Suspense fallback={<PageLoader />}>
-      <LearnContent params={params} />
+      <Learn />
     </Suspense>
   );
 }
 
-function LearnContent({ params }: { params: Promise<{ courseId: string }> }) {
-  const { courseId } = use(params);
-  const router = useRouter();
+function Learn() {
+  const { courseId } = useParams<{ courseId: string }>();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const showError = useErrorDialog();
-  const { theme } = useTheme();
 
+  const reference = searchParams.get("reference") ?? searchParams.get("trxref");
+  const requestedLesson = searchParams.get("lesson");
+
+  const [confirming, setConfirming] = useState(Boolean(reference));
   const [course, setCourse] = useState<Course | null>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
-  const [sections, setSections] = useState<Section[]>([]);
-  const [lessonsMap, setLessonsMap] = useState<Record<string, Lesson[]>>({});
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [status, setStatus] = useState<"verifying" | "loading" | "ready" | "failed">("loading");
-  const [marking, setMarking] = useState(false);
-  const [quizPassed, setQuizPassed] = useState<Set<string>>(() => new Set());
-  const [syllabusOpen, setSyllabusOpen] = useState(false);
-  const startedFor = useRef<string | null>(null);
+  const [modules, setModules] = useState<OutlineModule[] | null>(null);
+  const [activities, setActivities] = useState<LearnerActivityListItem[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [currentId, setCurrentId] = useState<string | null>(requestedLesson);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [completing, setCompleting] = useState(false);
+
+  // Coming back from Paystack after buying the course
+  useEffect(() => {
+    if (!reference) return;
+    verifyEnrollment(courseId, reference)
+      .then(() => toast.success("Payment confirmed. You're enrolled."))
+      .catch((error) => showError({ title: "Your payment couldn't be confirmed", error }))
+      .finally(() => {
+        setConfirming(false);
+        router.replace(`/learn/${courseId}`);
+      });
+  }, [reference, courseId, router, showError]);
 
   const load = useCallback(async () => {
-    setStatus("loading");
     try {
-      const [courseData, enrollmentData, sectionData] = await Promise.all([
+      const [courseData, enrollmentData, sections, activityList] = await Promise.all([
         getStudentCourse(courseId),
         getMyEnrollment(courseId),
         getStudentCourseSections(courseId),
+        listCourseActivities(courseId),
       ]);
-      if (!enrollmentData) {
-        showError({ title: "You're not enrolled in this course", message: "Enroll from the course page to start learning." });
-        router.replace(`/courses/${courseId}`);
-        return;
-      }
-      const sectionList = sectionData as Section[];
-      const lists = await Promise.all(sectionList.map((section) => getStudentSectionLessons(section._id).catch(() => [])));
-      const map: Record<string, Lesson[]> = Object.fromEntries(sectionList.map((section, index) => [section._id, lists[index] as Lesson[]]));
-      const ordered = sectionList.flatMap((section) => map[section._id] ?? []);
-      const done = new Set(enrollmentData.completedLessons ?? []);
+      const sorted = [...sections].sort((a: any, b: any) => a.order - b.order);
+      const lessonLists = await Promise.all(sorted.map((section: any) => getStudentSectionLessons(section._id)));
+      const built: OutlineModule[] = sorted
+        .map((section: any, index: number) => ({
+          _id: section._id,
+          title: section.title,
+          weekNumber: section.weekNumber ?? null,
+          lessons: [...(lessonLists[index] as Lesson[])].sort((a, b) => a.order - b.order),
+        }))
+        .filter((module) => module.lessons.length > 0 || activityList.some((activity) => activity.sectionId === module._id));
 
       setCourse(courseData);
       setEnrollment(enrollmentData);
-      setSections(sectionList);
-      setLessonsMap(map);
-      // Open at the first unfinished lesson
-      setActiveId((ordered.find((item) => !done.has(item._id)) ?? ordered[0])?._id ?? null);
-      setStatus("ready");
+      setModules(built);
+      setActivities(activityList);
+      setFailed(false);
+
+      const done = new Set((enrollmentData?.completedLessons ?? []).map(String));
+      const all = built.flatMap((module) => module.lessons);
+      setCurrentId((current) => current ?? (all.find((lesson) => !done.has(lesson._id)) ?? all[0])?._id ?? null);
     } catch {
-      setStatus("failed");
+      setFailed(true);
     }
-  }, [courseId, router, showError]);
+  }, [courseId]);
 
   useEffect(() => {
-    if (startedFor.current === courseId) return;
-    startedFor.current = courseId;
+    if (!confirming) load();
+  }, [load, confirming]);
 
-    const reference = searchParams.get("reference") ?? searchParams.get("trxref");
-    if (!reference) {
-      load();
-      return;
-    }
+  const lessons = useMemo(() => (modules ?? []).flatMap((module) => module.lessons), [modules]);
+  const completed = useMemo(() => new Set((enrollment?.completedLessons ?? []).map(String)), [enrollment]);
+  const index = lessons.findIndex((lesson) => lesson._id === currentId);
+  const lesson = index >= 0 ? lessons[index] : null;
+  const module = modules?.find((item) => item.lessons.some((entry) => entry._id === currentId)) ?? null;
+  const previous = index > 0 ? lessons[index - 1] : null;
+  const next = index >= 0 && index < lessons.length - 1 ? lessons[index + 1] : null;
 
-    // Returning from the payment page: confirm the payment first.
-    (async () => {
-      setStatus("verifying");
-      try {
-        await verifyEnrollment(courseId, reference);
-        toast.success("Payment confirmed. Welcome to the course.");
-        router.replace(`/learn/${courseId}`);
-        await load();
-      } catch (error) {
-        showError({
-          title: "Your payment wasn't confirmed",
-          message: `${errorMessage(error)} If you were charged, email ${siteConfig.contactEmail} with reference ${reference}.`,
-        });
-        router.replace(`/courses/${courseId}`);
-      }
-    })();
-  }, [courseId, load, router, searchParams, showError]);
-
-  const ordered = useMemo(() => sections.flatMap((section) => lessonsMap[section._id] ?? []), [sections, lessonsMap]);
-  const completed = useMemo(() => new Set(enrollment?.completedLessons ?? []), [enrollment]);
-
-  const handleQuizPassed = useCallback((lessonId: string) => {
-    setQuizPassed((current) => (current.has(lessonId) ? current : new Set(current).add(lessonId)));
-  }, []);
-
-  if (status === "verifying") {
-    return (
-      <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-20 text-center">
-        <Spinner className="size-7 text-primary" />
-        <p className="text-lg font-semibold text-foreground">Confirming your payment</p>
-        <p className="text-sm text-muted-foreground">Keep this page open. It only takes a moment.</p>
-      </div>
-    );
+  function select(lessonId: string) {
+    setCurrentId(lessonId);
+    setOutlineOpen(false);
+    router.replace(`/learn/${courseId}?lesson=${lessonId}`, { scroll: false });
+    window.scrollTo({ top: 0 });
   }
 
-  if (status === "loading") return <PageLoader label="Loading your course" />;
+  async function complete() {
+    if (!lesson) return;
+    setCompleting(true);
+    try {
+      setEnrollment(await markLessonComplete(courseId, lesson._id));
+      toast.success("Lesson complete");
+      if (next) select(next._id);
+    } catch (error) {
+      showError({ title: "This lesson can't be completed yet", error });
+    } finally {
+      setCompleting(false);
+    }
+  }
 
-  if (status === "failed" || !course || !enrollment) {
+  if (confirming) return <PageLoader label="Confirming your payment" />;
+  if (failed) {
     return (
       <div className="page-width py-10">
         <Card>
@@ -191,273 +143,150 @@ function LearnContent({ params }: { params: Promise<{ courseId: string }> }) {
       </div>
     );
   }
+  if (!course || !modules) return <PageLoader />;
 
-  if (ordered.length === 0) {
+  if (lessons.length === 0 && activities.length === 0) {
     return (
       <div className="page-width py-10">
         <Card>
-          <EmptyState
-            icon={<BookOpen className="size-5" />}
-            title="This course has no lessons yet"
-            description="Lessons appear here as soon as they're published."
-            action={<ButtonLink href="/dashboard" variant="secondary">Back to dashboard</ButtonLink>}
-          />
+          <EmptyState title="No lessons yet" description="The instructors are still preparing this course. Check back soon." />
         </Card>
       </div>
     );
   }
 
-  const activeIndex = ordered.findIndex((item) => item._id === activeId);
-  const lesson = activeIndex >= 0 ? ordered[activeIndex] : ordered[0];
-  const previous = activeIndex > 0 ? ordered[activeIndex - 1] : null;
-  const next = activeIndex >= 0 && activeIndex < ordered.length - 1 ? ordered[activeIndex + 1] : null;
-  const completedCount = ordered.filter((item) => completed.has(item._id)).length;
-  const progress = enrollment.progressPercentage ?? Math.round((completedCount / ordered.length) * 100);
-  const courseDone = enrollment.status === "COMPLETED" || completedCount === ordered.length;
-  const firstUnfinished = ordered.find((item) => !completed.has(item._id)) ?? null;
-  const section = sections.find((item) => (lessonsMap[item._id] ?? []).some((entry) => entry._id === lesson._id));
-
-  const isComplete = completed.has(lesson._id);
-  const isGated = Boolean(lesson.assessmentId) && !isComplete && !quizPassed.has(lesson._id);
-
-  function select(target: Lesson) {
-    setActiveId(target._id);
-    setSyllabusOpen(false);
-    window.scrollTo({ top: 0 });
-  }
-
-  async function markComplete() {
-    setMarking(true);
-    try {
-      const updated = await markLessonComplete(courseId, lesson._id);
-      setEnrollment(updated);
-      toast.success("Lesson complete");
-    } catch (error) {
-      showError({ title: "Your progress wasn't saved", error, actionLabel: "Try again", onAction: markComplete });
-    } finally {
-      setMarking(false);
-    }
-  }
-
-  const syllabus = (
-    <Syllabus sections={sections} lessonsMap={lessonsMap} completed={completed} activeId={lesson._id} onSelect={select} />
+  const progress = enrollment ? enrollment.progressPercentage : null;
+  const outline = (
+    <CourseOutline
+      courseId={courseId}
+      courseTitle={course.title}
+      modules={modules}
+      activities={activities}
+      currentId={currentId}
+      completed={completed}
+      progress={progress}
+      onSelect={select}
+    />
   );
 
-  const progressSummary = (
-    <div className="flex items-center gap-3">
-      <Progress value={progress} label="Course progress" />
-      <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{progress}%</span>
-    </div>
-  );
-
-  const TypeIcon = typeIcons[lesson.contentType] ?? FileText;
-  const hasContent = Boolean(
-    (lesson.contentType === "video" && lesson.videoUrl) || lesson.textContent || (lesson.contentType === "file" && lesson.fileUrl)
-  );
+  const weekLocked = Boolean(lesson?.opensAt && new Date(lesson.opensAt) > new Date());
+  const enrollLocked = Boolean(lesson?.contentLocked && !weekLocked);
+  const isDone = lesson ? completed.has(lesson._id) : false;
 
   return (
-    <div className="flex flex-1 flex-col lg:flex-row">
-      {/* Syllabus on desktop */}
-      <aside className="hidden w-80 shrink-0 flex-col border-r border-border bg-surface lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)] lg:self-start">
-        <div className="border-b border-border p-5">
-          <Link href={`/courses/${course._id}`} className="line-clamp-2 font-semibold text-foreground hover:text-primary">
-            {course.title}
-          </Link>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {completedCount} of {plural(ordered.length, "lesson")} complete
-          </p>
-          <div className="mt-3">{progressSummary}</div>
-        </div>
-        <div className="scroll-area flex-1 px-5 py-5">{syllabus}</div>
-      </aside>
+    <div className="flex min-h-0 flex-1">
+      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-80 shrink-0 overflow-y-auto border-r border-border bg-surface lg:block">{outline}</aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Course bar on phones and tablets */}
-        <div className="sticky top-16 z-10 flex items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:hidden">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-foreground">{course.title}</p>
-            <p className="text-xs text-muted-foreground">
-              {completedCount} of {plural(ordered.length, "lesson")} complete
-            </p>
-          </div>
-          <Button variant="secondary" size="sm" icon={<ListChecks />} onClick={() => setSyllabusOpen(true)}>
-            Lessons
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 lg:hidden">
+          <Button size="sm" variant="secondary" onClick={() => setOutlineOpen(true)}>
+            Course outline
           </Button>
+          {progress !== null && <span className="text-sm text-muted-foreground">{progress}% complete</span>}
         </div>
 
-        <article className="flex-1 px-4 py-8 sm:px-8 lg:px-12 lg:py-10">
-          <div className="mx-auto max-w-3xl">
-            {section && <p className="text-sm text-muted-foreground">{section.title}</p>}
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{lesson.title}</h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <TypeIcon />
-                {typeLabels[lesson.contentType] ?? "Lesson"}
-              </span>
-              {lesson.estimatedDuration ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock />
-                  {lesson.estimatedDuration} min
-                </span>
-              ) : null}
-              <span>
-                Lesson {activeIndex + 1} of {ordered.length}
-              </span>
-            </div>
+        <article className="mx-auto max-w-4xl px-4 py-8 sm:px-8 sm:py-10">
+          {!enrollment && (
+            <Alert tone="info" className="mb-6">
+              You&apos;re previewing this course. <Link href={`/courses/${courseId}`} className="font-medium underline">Enroll</Link> to open every
+              lesson and track your progress.
+            </Alert>
+          )}
 
-            <div className="mt-8 space-y-8">
-              {lesson.contentType === "video" && lesson.videoUrl && (
-                <video
-                  key={lesson._id}
-                  src={lesson.videoUrl}
-                  controls
-                  controlsList="nodownload"
-                  className="aspect-video w-full rounded-lg border border-border bg-black"
-                />
-              )}
+          {!lesson && (
+            <p className="text-muted-foreground">Choose an activity from the course outline.</p>
+          )}
 
-              {lesson.textContent && (
-                <div className="lesson-content" data-color-mode={theme}>
-                  <MarkdownViewer source={lesson.textContent} style={{ backgroundColor: "transparent" }} />
-                </div>
-              )}
+          {lesson && (
+            <>
+              <header className="mb-8">
+                {module && (
+                  <p className="text-sm text-muted-foreground">
+                    {module.weekNumber ? `Week ${module.weekNumber}, ` : ""}
+                    {module.title}
+                  </p>
+                )}
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{lesson.title}</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {CONTENT_TYPE_LABELS[lesson.contentType] ?? lesson.contentType}
+                  {lesson.estimatedDuration ? `, about ${lesson.estimatedDuration} minutes` : ""}
+                  {isDone ? ", completed" : ""}
+                </p>
+              </header>
 
-              {lesson.contentType === "file" && lesson.fileUrl && (
-                <Card className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
-                    <Paperclip className="size-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-foreground">{fileNameFrom(lesson.fileUrl)}</p>
-                    <p className="text-sm text-muted-foreground">Resource for this lesson</p>
+              {weekLocked ? (
+                <div className="flex items-start gap-4 rounded-md border border-border bg-surface p-6">
+                  <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium text-foreground">This week opens on {formatOpening(lesson.opensAt!)}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Your cohort moves through the course week by week.</p>
                   </div>
-                  <a href={lesson.fileUrl} target="_blank" rel="noreferrer" download className={buttonClasses({ variant: "secondary" })}>
-                    <Download />
-                    Download
-                  </a>
-                </Card>
-              )}
-
-              {!hasContent && <Alert tone="info">This lesson doesn&apos;t have any content yet.</Alert>}
-
-              {lesson.assessmentId && (
-                <QuizPlayer key={lesson.assessmentId} assessmentId={lesson.assessmentId} onPassed={() => handleQuizPassed(lesson._id)} />
-              )}
-
-              {courseDone && !next && (
-                <Alert tone="success" title="You've finished this course">
-                  Every lesson is complete. Your new skills now count towards other courses.
-                </Alert>
-              )}
-            </div>
-          </div>
-        </article>
-
-        {/* Completion bar */}
-        <div className="sticky bottom-0 z-10 border-t border-border bg-surface">
-          <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-8 lg:px-0">
-            <div className="min-w-0 flex-1 text-sm">
-              {isComplete ? (
-                <span className="inline-flex items-center gap-1.5 font-medium text-success">
-                  <CheckCircle />
-                  Completed
-                </span>
-              ) : isGated ? (
-                <span className="inline-flex items-center gap-1.5 text-warning">
-                  <Lock />
-                  Pass the quiz to complete
-                </span>
+                </div>
+              ) : enrollLocked ? (
+                <div className="flex items-start gap-4 rounded-md border border-border bg-surface p-6">
+                  <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium text-foreground">Enroll to open this lesson</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      If you&apos;re in a programme and this course is paused, check your payments on{" "}
+                      <Link href="/my-programmes" className="underline">
+                        Your programmes
+                      </Link>
+                      .
+                    </p>
+                    <ButtonLink className="mt-4" href={`/courses/${courseId}`} size="sm">
+                      See enrollment options
+                    </ButtonLink>
+                  </div>
+                </div>
               ) : (
-                <span className="hidden text-muted-foreground sm:inline">Finished this lesson?</span>
+                <>
+                  <LessonContent key={lesson._id} lesson={lesson} />
+                  <p className="mt-8 text-sm">
+                    <Link href={`/discussions?courseId=${courseId}&lessonId=${lesson._id}`} className="font-medium text-primary hover:underline">
+                      Questions about this lesson
+                    </Link>
+                  </p>
+                  {lesson.assessmentId && enrollment && (
+                    <div className="mt-10 border-t border-border pt-8">
+                      <LessonQuiz key={lesson.assessmentId} assessmentId={lesson.assessmentId} />
+                    </div>
+                  )}
+                </>
               )}
-            </div>
 
-            <IconButton label="Previous lesson" icon={<ChevronLeft />} variant="secondary" disabled={!previous} onClick={() => previous && select(previous)} />
-
-            {!isComplete && !isGated ? (
-              <Button icon={<Check />} loading={marking} onClick={markComplete}>
-                Mark complete
-              </Button>
-            ) : next ? (
-              <Button onClick={() => select(next)}>Next lesson</Button>
-            ) : firstUnfinished && firstUnfinished._id !== lesson._id ? (
-              <Button onClick={() => select(firstUnfinished)}>Next unfinished lesson</Button>
-            ) : (
-              <ButtonLink href="/dashboard">Back to dashboard</ButtonLink>
-            )}
-          </div>
-        </div>
+              <footer className="mt-12 flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  {previous && (
+                    <Button variant="ghost" onClick={() => select(previous._id)}>
+                      Previous lesson
+                    </Button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {enrollment && !weekLocked && !enrollLocked && (
+                    isDone ? (
+                      <span className="inline-flex h-10 items-center gap-2 px-2 text-sm font-medium text-success">
+                        <CheckCircle className="size-4" />
+                        Completed
+                      </span>
+                    ) : (
+                      <Button variant={next ? "secondary" : "primary"} loading={completing} onClick={complete}>
+                        Mark as complete
+                      </Button>
+                    )
+                  )}
+                  {next && <Button onClick={() => select(next._id)}>Next lesson</Button>}
+                </div>
+              </footer>
+            </>
+          )}
+        </article>
       </div>
 
-      {/* Syllabus drawer on phones and tablets */}
-      <Dialog open={syllabusOpen} onClose={() => setSyllabusOpen(false)} placement="right" size="sm" title="Lessons" description={progressSummary}>
-        {syllabus}
+      <Dialog open={outlineOpen} onClose={() => setOutlineOpen(false)} placement="left" padded={false} title="Course outline">
+        {outline}
       </Dialog>
-    </div>
-  );
-}
-
-interface SyllabusProps {
-  sections: Section[];
-  lessonsMap: Record<string, Lesson[]>;
-  completed: Set<string>;
-  activeId: string;
-  onSelect: (lesson: Lesson) => void;
-}
-
-/** The course as a skill path: done, current and upcoming lessons. */
-function Syllabus({ sections, lessonsMap, completed, activeId, onSelect }: SyllabusProps) {
-  return (
-    <div className="space-y-7">
-      {sections.map((section) => {
-        const list = lessonsMap[section._id] ?? [];
-        if (list.length === 0) return null;
-        const doneInSection = list.filter((item) => completed.has(item._id)).length;
-        return (
-          <section key={section._id} aria-label={section.title}>
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-sm font-semibold text-foreground">{section.title}</h2>
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                {doneInSection}/{list.length}
-              </span>
-            </div>
-            <PathSteps className="mt-3">
-              {list.map((item) => {
-                const active = item._id === activeId;
-                const Icon = typeIcons[item.contentType] ?? FileText;
-                return (
-                  <PathStep key={item._id} size="sm" status={completed.has(item._id) ? "done" : active ? "current" : "upcoming"}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item)}
-                      aria-current={active ? "step" : undefined}
-                      className={cn(
-                        "w-full rounded-sm text-left text-sm leading-5 transition-colors",
-                        active ? "font-semibold text-primary" : "text-foreground hover:text-primary"
-                      )}
-                    >
-                      {item.title}
-                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-normal text-muted-foreground">
-                        <span className="inline-flex items-center gap-1">
-                          <Icon className="size-3.5" />
-                          {typeLabels[item.contentType] ?? "Lesson"}
-                        </span>
-                        {item.estimatedDuration ? <span>{item.estimatedDuration} min</span> : null}
-                        {item.assessmentId && (
-                          <span className="inline-flex items-center gap-1">
-                            <ListChecks className="size-3.5" />
-                            Quiz
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </PathStep>
-                );
-              })}
-            </PathSteps>
-          </section>
-        );
-      })}
     </div>
   );
 }

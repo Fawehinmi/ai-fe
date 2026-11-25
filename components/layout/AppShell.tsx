@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { IconButton } from "@/components/ui/Button";
@@ -115,6 +116,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
           <Logo href={homeHref} size={28} className="lg:hidden" />
           <div className="ml-auto flex items-center gap-2">
             {topbarExtra}
+            <NotificationBell />
             <ThemeToggle />
             {accountHref && (
               <Link href={accountHref} aria-label="Your profile" title="Your profile" className="rounded-full">

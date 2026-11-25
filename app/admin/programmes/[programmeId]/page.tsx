@@ -190,6 +190,7 @@ export default function ProgrammePage() {
 
       <div className="space-y-6">
         <AboutCard programme={programme} isAdmin={isAdmin} onSaved={load} />
+        <SelfPacedCard programme={programme} isAdmin={isAdmin} onSaved={load} />
         <LevelsCard programme={programme} isAdmin={isAdmin} onChange={load} />
         <CoursesCard programme={programme} isAdmin={isAdmin} onChange={load} />
         <CohortsCard programme={programme} isAdmin={isAdmin} onChange={load} />
@@ -893,6 +894,78 @@ function CoordinatorsCard({ programme, isAdmin, onChange }: { programme: Program
           onSave={save}
         />
       )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Self-paced option
+
+function SelfPacedCard({ programme, isAdmin, onSaved }: { programme: ProgrammeDetail; isAdmin: boolean; onSaved: () => Promise<void> }) {
+  const showError = useErrorDialog();
+  const [open, setOpen] = useState(Boolean(programme.selfPacedOpen));
+  const [price, setPrice] = useState(String(programme.selfPacedPrice ?? 0));
+  const [months, setMonths] = useState(String(programme.accessMonths ?? 12));
+  const [renewal, setRenewal] = useState(String(programme.renewalPrice ?? 0));
+  const [saving, setSaving] = useState(false);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      await updateProgramme(programme._id, {
+        selfPacedOpen: open,
+        selfPacedPrice: Math.max(0, Number(price) || 0),
+        accessMonths: Math.min(60, Math.max(1, Number.parseInt(months, 10) || 12)),
+        renewalPrice: Math.max(0, Number(renewal) || 0),
+      });
+      toast.success("Self-paced settings saved");
+      await onSaved();
+    } catch (error) {
+      showError({ title: "The self-paced settings weren't saved", error });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Self-paced learning"
+        description="Let people pay once and learn the whole programme on their own, without applying to a cohort."
+      />
+      <form onSubmit={save} className="mt-5">
+        <fieldset disabled={!isAdmin || saving} className="space-y-4">
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={open} onChange={(event) => setOpen(event.target.checked)} />
+            <span>
+              <span className="block font-medium text-foreground">Open for self-paced learning</span>
+              <span className="block text-muted-foreground">Shows a Start self-paced button on the programme&apos;s page.</span>
+            </span>
+          </label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Price in naira (0 for free)" htmlFor="selfpaced-price">
+              <Input id="selfpaced-price" type="number" min={0} value={price} onChange={(event) => setPrice(event.target.value)} />
+            </Field>
+            <Field label="Access period (months)" htmlFor="selfpaced-months">
+              <Input id="selfpaced-months" type="number" min={1} max={60} value={months} onChange={(event) => setMonths(event.target.value)} />
+            </Field>
+            <Field label="Renewal price (0 for none)" htmlFor="selfpaced-renewal">
+              <Input id="selfpaced-renewal" type="number" min={0} value={renewal} onChange={(event) => setRenewal(event.target.value)} />
+            </Field>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {Number(price) > 0 ? `${formatMoney(Number(price))} for ${months || 12} months of access.` : "Free self-paced access."}{" "}
+            {Number(renewal) > 0 ? `Learners can renew for ${formatMoney(Number(renewal))} in the last 30 days or after access ends.` : "Renewal is off."}
+          </p>
+        </fieldset>
+        {isAdmin && (
+          <div className="mt-5 flex justify-end">
+            <Button type="submit" loading={saving}>
+              Save self-paced settings
+            </Button>
+          </div>
+        )}
+      </form>
     </Card>
   );
 }

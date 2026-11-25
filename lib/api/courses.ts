@@ -25,6 +25,8 @@ export interface Course {
   order: number;
   price: number;
   isPublished: boolean;
+  /** Only students of the course's programme can take it */
+  programmeOnly?: boolean;
   requiredSkills?: (Skill | string)[];
   grantedSkills?: (Skill | string)[];
   programmeId?: CourseProgrammeRef | string | null;
@@ -57,6 +59,7 @@ export interface UpdateCoursePayload {
   order?: number;
   price?: number;
   isPublished?: boolean;
+  programmeOnly?: boolean;
   requiredSkills?: string[];
   grantedSkills?: string[];
 }

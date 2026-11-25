@@ -55,6 +55,10 @@ export interface Cohort {
   coordinators: (PersonRef | string)[];
   status: CohortStatus;
   notes: string;
+  /** Full fee in naira */
+  price?: number;
+  /** 1 = pay in full, 2 or 3 = instalments */
+  instalmentCount?: number;
 }
 
 export interface CohortInput {
@@ -68,6 +72,8 @@ export interface CohortInput {
   capacity?: number;
   status?: CohortStatus;
   notes?: string;
+  price?: number;
+  instalmentCount?: number;
 }
 
 export function cohortProgramme(cohort: Cohort): CohortProgrammeRef | null {

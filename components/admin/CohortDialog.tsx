@@ -79,6 +79,8 @@ export function CohortDialog({
   const [venue, setVenue] = useState(cohort?.venue ?? "");
   const [meetingInfo, setMeetingInfo] = useState(cohort?.meetingInfo ?? "");
   const [capacity, setCapacity] = useState(cohort?.capacity ? String(cohort.capacity) : "");
+  const [price, setPrice] = useState(String(cohort?.price ?? 0));
+  const [instalmentCount, setInstalmentCount] = useState(String(cohort?.instalmentCount ?? 1));
   const [status, setStatus] = useState<CohortStatus>(cohort?.status ?? "planned");
   const [notes, setNotes] = useState(cohort?.notes ?? "");
   const [coordinators, setCoordinators] = useState(cohort?.coordinators ?? []);
@@ -99,6 +101,8 @@ export function CohortDialog({
       venue: venue.trim(),
       meetingInfo: meetingInfo.trim(),
       capacity: capacity ? Number.parseInt(capacity, 10) : undefined,
+      price: Math.max(0, Number(price) || 0),
+      instalmentCount: Number.parseInt(instalmentCount, 10) || 1,
       status,
       notes: notes.trim(),
     };
@@ -201,6 +205,25 @@ export function CohortDialog({
               />
             </Field>
           </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Fee in naira (0 for free)" htmlFor="cohort-price">
+              <Input id="cohort-price" type="number" min={0} value={price} onChange={(event) => setPrice(event.target.value)} />
+            </Field>
+            <Field label="Pay in" htmlFor="cohort-instalments">
+              <SelectInput id="cohort-instalments" value={instalmentCount} onChange={(event) => setInstalmentCount(event.target.value)}>
+                <option value="1">One payment</option>
+                <option value="2">2 instalments</option>
+                <option value="3">3 instalments</option>
+              </SelectInput>
+            </Field>
+          </div>
+          {Number(instalmentCount) > 1 && Number(price) > 0 && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              The first part secures the place. The others are due one and two months after the start date. Changes only apply to
+              people admitted after you save.
+            </p>
+          )}
 
           {mode !== "online" && (
             <Field label="Venue" htmlFor="cohort-venue">

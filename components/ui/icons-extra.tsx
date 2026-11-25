@@ -95,3 +95,102 @@ export const IdCard = makeIcon(
   </>,
   "IdCard"
 );
+
+export const ClipboardCheck = makeIcon(
+  <>
+    <rect x="5.25" y="4.5" width="13.5" height="16.25" rx="2" />
+    <path d="M9 4.5V3.75h6v.75M9 3.75h6" />
+    <path d="m9 13 2 2 4-4.5" />
+  </>,
+  "ClipboardCheck"
+);
+
+export const Lock = makeIcon(
+  <>
+    <rect x="5" y="10.5" width="14" height="10" rx="2" />
+    <path d="M8.5 10.5V7.75a3.5 3.5 0 0 1 7 0v2.75" />
+  </>,
+  "Lock"
+);
+
+export const Download = makeIcon(
+  <>
+    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+    <path d="M5 19.5h14" />
+  </>,
+  "Download"
+);
+
+export const ExternalLink = makeIcon(
+  <>
+    <path d="M13.5 4.5h6v6M19.5 4.5 11 13" />
+    <path d="M18 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h4" />
+  </>,
+  "ExternalLink"
+);
+
+export const Presentation = makeIcon(
+  <>
+    <rect x="3.5" y="4" width="17" height="11.5" rx="1.5" />
+    <path d="M12 15.5V19M8.5 20.5 12 19l3.5 1.5" />
+    <path d="m8 11.5 2.5-2.5 2 2 3.5-3.5" />
+  </>,
+  "Presentation"
+);
+
+export const UserCheck = makeIcon(
+  <>
+    <circle cx="9.5" cy="8" r="3.25" />
+    <path d="M3.5 19.25c.6-3 3-5 6-5 1.4 0 2.7.4 3.7 1.2" />
+    <path d="m15 17.5 2 2 4-4.5" />
+  </>,
+  "UserCheck"
+);
+
+export const ListChecks = makeIcon(
+  <>
+    <path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17" />
+    <path d="M11.5 6.5H20M11.5 12.5H20M11.5 18.5H20" />
+  </>,
+  "ListChecks"
+);
+
+export const PenCheck = makeIcon(
+  <>
+    <path d="M14.5 5.5 18.5 9.5 9 19H5v-4z" />
+    <path d="m13 7 4 4" />
+    <path d="m14 19 2 2 4-4.5" />
+  </>,
+  "PenCheck"
+);
+
+export const Bell = makeIcon(
+  <>
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z" />
+    <path d="M10 20.5a2 2 0 0 0 4 0" />
+  </>,
+  "Bell"
+);
+
+export const Megaphone = makeIcon(
+  <>
+    <path d="M4 10v4a1 1 0 0 0 1 1h2l8 4.5v-15L7 9H5a1 1 0 0 0-1 1z" />
+    <path d="M7.5 15 9 20h2l-1-5M18.5 9.5a3.5 3.5 0 0 1 0 5" />
+  </>,
+  "Megaphone"
+);
+
+export const Flag = makeIcon(
+  <>
+    <path d="M5 21V4" />
+    <path d="M5 4.5h11l-2 4 2 4H5" />
+  </>,
+  "Flag"
+);
+
+export const MessageSquare = makeIcon(
+  <>
+    <path d="M4.5 5.5h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5v-14.5a1 1 0 0 1 1-1z" />
+  </>,
+  "MessageSquare"
+);
