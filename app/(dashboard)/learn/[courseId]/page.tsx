@@ -1,21 +1,34 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from "next/dynamic";
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-
-const MDViewer = dynamic(
-  () => import("@uiw/react-md-editor").then((mod) => mod.default.Markdown),
-  { ssr: false }
-);
-
 import QuizPlayer from "@/components/QuizPlayer";
-
+import { useTheme } from "@/components/theme/use-theme";
 import {
-  getStudentCourse,
+  Alert,
+  Button,
+  ButtonLink,
+  Card,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  PageLoader,
+  PathStep,
+  PathSteps,
+  Progress,
+  Skeleton,
+  Spinner,
+  buttonClasses,
+  useErrorDialog,
+} from "@/components/ui";
+import { BookOpen, Check, CheckCircle, ChevronLeft, Clock, Download, FileText, ListChecks, Lock, Paperclip, PlayCircle } from "@/components/ui/icons";
+import {
   getMyEnrollment,
+  getStudentCourse,
   getStudentCourseSections,
   getStudentSectionLessons,
   markLessonComplete,
@@ -23,366 +36,428 @@ import {
   type Course,
   type Enrollment,
 } from "@/lib/api/student";
+import { siteConfig } from "@/lib/site-config";
+import { cn, errorMessage, plural } from "@/lib/utils";
+
+const MarkdownViewer = dynamic(() => import("@uiw/react-md-editor").then((mod) => mod.default.Markdown), {
+  ssr: false,
+  loading: () => (
+    <div className="space-y-3">
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-11/12" />
+      <Skeleton className="h-4 w-4/5" />
+    </div>
+  ),
+});
+
+interface Section {
+  _id: string;
+  title: string;
+}
+
+interface Lesson {
+  _id: string;
+  title: string;
+  contentType: "video" | "text" | "file";
+  videoUrl?: string;
+  textContent?: string;
+  fileUrl?: string;
+  estimatedDuration?: number;
+  assessmentId?: string;
+}
+
+const typeLabels: Record<Lesson["contentType"], string> = { video: "Video", text: "Reading", file: "Resource" };
+const typeIcons = { video: PlayCircle, text: FileText, file: Paperclip };
+
+function fileNameFrom(url: string) {
+  const last = url.split("/").pop()?.split("?")[0] ?? "";
+  try {
+    return decodeURIComponent(last) || "Lesson file";
+  } catch {
+    return last || "Lesson file";
+  }
+}
 
 export default function LearnPage({ params }: { params: Promise<{ courseId: string }> }) {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <LearnContent params={params} />
+    </Suspense>
+  );
+}
+
+function LearnContent({ params }: { params: Promise<{ courseId: string }> }) {
   const { courseId } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const showError = useErrorDialog();
+  const { theme } = useTheme();
 
   const [course, setCourse] = useState<Course | null>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
-  const [sections, setSections] = useState<any[]>([]);
-  const [lessonsMap, setLessonsMap] = useState<Record<string, any[]>>({});
-
-  const [activeLesson, setActiveLesson] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [lessonsMap, setLessonsMap] = useState<Record<string, Lesson[]>>({});
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [status, setStatus] = useState<"verifying" | "loading" | "ready" | "failed">("loading");
   const [marking, setMarking] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-  // Track which lessons the student just passed the quiz on (session-only, refreshing re-checks)
-  const [quizPassedFor, setQuizPassedFor] = useState<Set<string>>(new Set());
+  const [quizPassed, setQuizPassed] = useState<Set<string>>(() => new Set());
+  const [syllabusOpen, setSyllabusOpen] = useState(false);
+  const startedFor = useRef<string | null>(null);
 
-  useEffect(() => {
-    const reference = searchParams.get("reference") || searchParams.get("trxref");
-    if (reference) {
-      handlePaymentCallback(reference);
-    } else {
-      loadData();
-    }
-  }, [courseId]);
-
-  async function handlePaymentCallback(reference: string) {
-    setVerifying(true);
+  const load = useCallback(async () => {
+    setStatus("loading");
     try {
-      await verifyEnrollment(courseId, reference);
-      toast.success("Payment confirmed! Welcome to the course.");
-      router.replace(`/learn/${courseId}`);
-      await loadData();
-    } catch (err: any) {
-      toast.error(err.message || "Payment verification failed");
-      router.push(`/courses/${courseId}`);
-    } finally {
-      setVerifying(false);
-    }
-  }
-
-  async function loadData() {
-    setLoading(true);
-    try {
-      const [cData, enrData, secData] = await Promise.all([
+      const [courseData, enrollmentData, sectionData] = await Promise.all([
         getStudentCourse(courseId),
         getMyEnrollment(courseId),
         getStudentCourseSections(courseId),
       ]);
-
-      if (!enrData) {
-        toast.error("You must enroll in this course first.");
-        router.push(`/courses/${courseId}`);
+      if (!enrollmentData) {
+        showError({ title: "You're not enrolled in this course", message: "Enroll from the course page to start learning." });
+        router.replace(`/courses/${courseId}`);
         return;
       }
+      const sectionList = sectionData as Section[];
+      const lists = await Promise.all(sectionList.map((section) => getStudentSectionLessons(section._id).catch(() => [])));
+      const map: Record<string, Lesson[]> = Object.fromEntries(sectionList.map((section, index) => [section._id, lists[index] as Lesson[]]));
+      const ordered = sectionList.flatMap((section) => map[section._id] ?? []);
+      const done = new Set(enrollmentData.completedLessons ?? []);
 
-      setCourse(cData);
-      setEnrollment(enrData);
-      setSections(secData);
+      setCourse(courseData);
+      setEnrollment(enrollmentData);
+      setSections(sectionList);
+      setLessonsMap(map);
+      // Open at the first unfinished lesson
+      setActiveId((ordered.find((item) => !done.has(item._id)) ?? ordered[0])?._id ?? null);
+      setStatus("ready");
+    } catch {
+      setStatus("failed");
+    }
+  }, [courseId, router, showError]);
 
-      if (secData.length > 0) {
-        const lPromises = secData.map((s) =>
-          getStudentSectionLessons(s._id).catch(() => [])
-        );
-        const lResults = await Promise.all(lPromises);
-        const lMap: Record<string, any[]> = {};
-        secData.forEach((s, i) => {
-          lMap[s._id] = lResults[i];
+  useEffect(() => {
+    if (startedFor.current === courseId) return;
+    startedFor.current = courseId;
+
+    const reference = searchParams.get("reference") ?? searchParams.get("trxref");
+    if (!reference) {
+      load();
+      return;
+    }
+
+    // Returning from the payment page: confirm the payment first.
+    (async () => {
+      setStatus("verifying");
+      try {
+        await verifyEnrollment(courseId, reference);
+        toast.success("Payment confirmed. Welcome to the course.");
+        router.replace(`/learn/${courseId}`);
+        await load();
+      } catch (error) {
+        showError({
+          title: "Your payment wasn't confirmed",
+          message: `${errorMessage(error)} If you were charged, email ${siteConfig.contactEmail} with reference ${reference}.`,
         });
-        setLessonsMap(lMap);
+        router.replace(`/courses/${courseId}`);
       }
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to load learning environment");
-    } finally {
-      setLoading(false);
-    }
+    })();
+  }, [courseId, load, router, searchParams, showError]);
+
+  const ordered = useMemo(() => sections.flatMap((section) => lessonsMap[section._id] ?? []), [sections, lessonsMap]);
+  const completed = useMemo(() => new Set(enrollment?.completedLessons ?? []), [enrollment]);
+
+  const handleQuizPassed = useCallback((lessonId: string) => {
+    setQuizPassed((current) => (current.has(lessonId) ? current : new Set(current).add(lessonId)));
+  }, []);
+
+  if (status === "verifying") {
+    return (
+      <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-20 text-center">
+        <Spinner className="size-7 text-primary" />
+        <p className="text-lg font-semibold text-foreground">Confirming your payment</p>
+        <p className="text-sm text-muted-foreground">Keep this page open. It only takes a moment.</p>
+      </div>
+    );
   }
 
-  function getNextLesson(): any | null {
-    if (!activeLesson) return null;
-    for (let sIdx = 0; sIdx < sections.length; sIdx++) {
-      const section = sections[sIdx];
-      const lessons = lessonsMap[section._id] || [];
-      const lIdx = lessons.findIndex((l) => l._id === activeLesson._id);
-      if (lIdx !== -1) {
-        if (lIdx < lessons.length - 1) return lessons[lIdx + 1];
-        for (let nextSIdx = sIdx + 1; nextSIdx < sections.length; nextSIdx++) {
-          const nextLessons = lessonsMap[sections[nextSIdx]._id] || [];
-          if (nextLessons.length > 0) return nextLessons[0];
-        }
-        return null;
-      }
-    }
-    return null;
+  if (status === "loading") return <PageLoader label="Loading your course" />;
+
+  if (status === "failed" || !course || !enrollment) {
+    return (
+      <div className="page-width py-10">
+        <Card>
+          <ErrorState title="This course didn't load" onRetry={load} />
+        </Card>
+      </div>
+    );
   }
 
-  /**
-   * A lesson is "quiz-gated" when:
-   * - It has an assessmentId
-   * - It hasn't been completed yet
-   * - The quiz hasn't been passed in this session
-   */
-  function isQuizGated(lesson: any): boolean {
-    if (!lesson?.assessmentId) return false;
-    if ((enrollment?.completedLessons || []).includes(lesson._id)) return false;
-    return !quizPassedFor.has(lesson._id);
+  if (ordered.length === 0) {
+    return (
+      <div className="page-width py-10">
+        <Card>
+          <EmptyState
+            icon={<BookOpen className="size-5" />}
+            title="This course has no lessons yet"
+            description="Lessons appear here as soon as they're published."
+            action={<ButtonLink href="/dashboard" variant="secondary">Back to dashboard</ButtonLink>}
+          />
+        </Card>
+      </div>
+    );
   }
 
-  async function handleMarkComplete() {
-    if (!activeLesson || !enrollment) return;
+  const activeIndex = ordered.findIndex((item) => item._id === activeId);
+  const lesson = activeIndex >= 0 ? ordered[activeIndex] : ordered[0];
+  const previous = activeIndex > 0 ? ordered[activeIndex - 1] : null;
+  const next = activeIndex >= 0 && activeIndex < ordered.length - 1 ? ordered[activeIndex + 1] : null;
+  const completedCount = ordered.filter((item) => completed.has(item._id)).length;
+  const progress = enrollment.progressPercentage ?? Math.round((completedCount / ordered.length) * 100);
+  const courseDone = enrollment.status === "COMPLETED" || completedCount === ordered.length;
+  const firstUnfinished = ordered.find((item) => !completed.has(item._id)) ?? null;
+  const section = sections.find((item) => (lessonsMap[item._id] ?? []).some((entry) => entry._id === lesson._id));
+
+  const isComplete = completed.has(lesson._id);
+  const isGated = Boolean(lesson.assessmentId) && !isComplete && !quizPassed.has(lesson._id);
+
+  function select(target: Lesson) {
+    setActiveId(target._id);
+    setSyllabusOpen(false);
+    window.scrollTo({ top: 0 });
+  }
+
+  async function markComplete() {
     setMarking(true);
     try {
-      const updated = await markLessonComplete(courseId, activeLesson._id);
+      const updated = await markLessonComplete(courseId, lesson._id);
       setEnrollment(updated);
-      toast.success("Lesson completed!");
-      const nextLesson = getNextLesson();
-      if (nextLesson) setActiveLesson(nextLesson);
-    } catch {
-      toast.error("Failed to update progress");
+      toast.success("Lesson complete");
+    } catch (error) {
+      showError({ title: "Your progress wasn't saved", error, actionLabel: "Try again", onAction: markComplete });
     } finally {
       setMarking(false);
     }
   }
 
-  function handleQuizPassed(lessonId: string) {
-    setQuizPassedFor((prev) => new Set([...prev, lessonId]));
-  }
+  const syllabus = (
+    <Syllabus sections={sections} lessonsMap={lessonsMap} completed={completed} activeId={lesson._id} onSelect={select} />
+  );
 
-  if (verifying) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 h-[calc(100vh-8rem)] gap-4">
-        <div className="w-10 h-10 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-        <p className="text-slate-400 text-sm font-medium">Confirming your payment…</p>
-      </div>
-    );
-  }
+  const progressSummary = (
+    <div className="flex items-center gap-3">
+      <Progress value={progress} label="Course progress" />
+      <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{progress}%</span>
+    </div>
+  );
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24 h-[calc(100vh-8rem)]">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-      </div>
-    );
-  }
-
-  if (!course || !enrollment) return null;
-
-  const completedIds = new Set(enrollment.completedLessons || []);
+  const TypeIcon = typeIcons[lesson.contentType] ?? FileText;
+  const hasContent = Boolean(
+    (lesson.contentType === "video" && lesson.videoUrl) || lesson.textContent || (lesson.contentType === "file" && lesson.fileUrl)
+  );
 
   return (
-    <div className="h-[calc(100vh-8rem)] flex flex-col lg:flex-row gap-6">
-      {/* ── Syllabus Sidebar ─────────────────────────────────────── */}
-      <div className="w-full lg:w-80 shrink-0 flex flex-col bg-slate-900/60 border border-slate-800/80 rounded-2xl overflow-hidden h-full">
-        <div className="p-5 border-b border-slate-800/80 bg-slate-900/80">
-          <h2 className="font-bold text-white text-lg line-clamp-1">{course.title}</h2>
-          <div className="mt-3">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-              <span>Your Progress</span>
-              <span className="text-brand-400">{enrollment.progressPercentage}%</span>
-            </div>
-            <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-brand-500 rounded-full transition-all duration-500"
-                style={{ width: `${enrollment.progressPercentage}%` }}
-              />
-            </div>
+    <div className="flex flex-1 flex-col lg:flex-row">
+      {/* Syllabus on desktop */}
+      <aside className="hidden w-80 shrink-0 flex-col border-r border-border bg-surface lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)] lg:self-start">
+        <div className="border-b border-border p-5">
+          <Link href={`/courses/${course._id}`} className="line-clamp-2 font-semibold text-foreground hover:text-primary">
+            {course.title}
+          </Link>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {completedCount} of {plural(ordered.length, "lesson")} complete
+          </p>
+          <div className="mt-3">{progressSummary}</div>
+        </div>
+        <div className="scroll-area flex-1 px-5 py-5">{syllabus}</div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Course bar on phones and tablets */}
+        <div className="sticky top-16 z-10 flex items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:hidden">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-foreground">{course.title}</p>
+            <p className="text-xs text-muted-foreground">
+              {completedCount} of {plural(ordered.length, "lesson")} complete
+            </p>
           </div>
+          <Button variant="secondary" size="sm" icon={<ListChecks />} onClick={() => setSyllabusOpen(true)}>
+            Lessons
+          </Button>
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
-          {sections.map((section, sIdx) => {
-            const lessons = lessonsMap[section._id] || [];
-            return (
-              <div key={section._id} className="space-y-1">
-                <h3 className="px-2 py-1.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Section {sIdx + 1}: {section.title}
-                </h3>
-                {lessons.map((lesson) => {
-                  const isCompleted = completedIds.has(lesson._id);
-                  const isActive = activeLesson?._id === lesson._id;
-                  const hasQuiz = !!lesson.assessmentId;
+        <article className="flex-1 px-4 py-8 sm:px-8 lg:px-12 lg:py-10">
+          <div className="mx-auto max-w-3xl">
+            {section && <p className="text-sm text-muted-foreground">{section.title}</p>}
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{lesson.title}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <TypeIcon />
+                {typeLabels[lesson.contentType] ?? "Lesson"}
+              </span>
+              {lesson.estimatedDuration ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock />
+                  {lesson.estimatedDuration} min
+                </span>
+              ) : null}
+              <span>
+                Lesson {activeIndex + 1} of {ordered.length}
+              </span>
+            </div>
 
-                  return (
-                    <button
-                      key={lesson._id}
-                      onClick={() => setActiveLesson(lesson)}
-                      className={`w-full text-left flex items-start gap-3 px-3 py-2.5 rounded-xl transition-all ${
-                        isActive
-                          ? "bg-brand-600/20 border border-brand-500/30 text-white"
-                          : "hover:bg-slate-800/50 text-slate-400 hover:text-slate-200 border border-transparent"
-                      }`}
-                    >
-                      <div className="mt-0.5 shrink-0">
-                        {isCompleted ? (
-                          <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
-                            <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="20 6 9 17 4 12"></polyline>
-                            </svg>
-                          </div>
-                        ) : (
-                          <div className={`w-4 h-4 rounded-full border-2 ${isActive ? "border-brand-400" : "border-slate-600"}`} />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className={`text-sm font-semibold truncate ${isActive ? "text-brand-300" : ""}`}>
-                          {lesson.title}
-                        </div>
-                        <div className="text-[10px] uppercase tracking-wider mt-1 opacity-70 flex items-center gap-1.5">
-                          {lesson.contentType === "video" ? (
-                            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                              <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                          ) : (
-                            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                          )}
-                          {lesson.contentType}
-                          {hasQuiz && (
-                            <span className="text-brand-400 font-bold">· Quiz</span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ── Main Content ─────────────────────────────────────────── */}
-      <div className="flex-1 bg-slate-900/40 border border-slate-800/60 rounded-2xl overflow-hidden flex flex-col min-w-0 h-full">
-        {activeLesson ? (
-          <>
-            <div className="flex-1 overflow-y-auto p-6 lg:p-10 custom-scrollbar">
-              <h1 className="text-2xl md:text-3xl font-bold text-white mb-6 tracking-tight">
-                {activeLesson.title}
-              </h1>
-
-              {/* Video */}
-              {activeLesson.contentType === "video" && activeLesson.videoUrl && (
-                <div className="aspect-video w-full bg-black rounded-xl overflow-hidden mb-8 border border-slate-800/80 shadow-2xl">
-                  <video
-                    src={activeLesson.videoUrl}
-                    controls
-                    className="w-full h-full"
-                    controlsList="nodownload"
-                  />
-                </div>
-              )}
-
-              {/* Text / Markdown */}
-              {activeLesson.textContent && (
-                <div
-                  className="prose prose-invert prose-slate max-w-none prose-headings:text-white prose-p:text-slate-300 prose-a:text-brand-400 hover:prose-a:text-brand-300 bg-transparent p-0"
-                  data-color-mode="dark"
-                >
-                  <MDViewer
-                    source={activeLesson.textContent}
-                    style={{ backgroundColor: "transparent" }}
-                  />
-                </div>
-              )}
-
-              {/* File download */}
-              {activeLesson.contentType === "file" && activeLesson.fileUrl && (
-                <div className="mt-8 p-6 border border-slate-800/80 bg-slate-900/60 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-brand-500/10 text-brand-400 flex items-center justify-center">
-                      <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-                      </svg>
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-white">Download Resource</h3>
-                      <p className="text-xs text-slate-400 mt-0.5">Supplemental material for this lesson</p>
-                    </div>
-                  </div>
-                  <a
-                    href={activeLesson.fileUrl}
-                    download
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium rounded-lg transition-colors border border-slate-700"
-                  >
-                    Download File
-                  </a>
-                </div>
-              )}
-
-              {/* ── Quiz Player ───────────────────────────────────── */}
-              {activeLesson.assessmentId && (
-                <QuizPlayer
-                  key={activeLesson.assessmentId}
-                  assessmentId={activeLesson.assessmentId}
-                  onPassed={
-                    !completedIds.has(activeLesson._id)
-                      ? () => handleQuizPassed(activeLesson._id)
-                      : undefined
-                  }
+            <div className="mt-8 space-y-8">
+              {lesson.contentType === "video" && lesson.videoUrl && (
+                <video
+                  key={lesson._id}
+                  src={lesson.videoUrl}
+                  controls
+                  controlsList="nodownload"
+                  className="aspect-video w-full rounded-lg border border-border bg-black"
                 />
               )}
-            </div>
 
-            {/* ── Completion bar ───────────────────────────────────── */}
-            <div className="p-6 border-t border-slate-800/80 bg-slate-900/90 flex justify-between items-center shrink-0">
-              <div className="text-sm text-slate-400">
-                {completedIds.has(activeLesson._id) ? (
-                  <span className="flex items-center gap-2 text-emerald-400 font-medium">
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                    Lesson Completed
-                  </span>
-                ) : isQuizGated(activeLesson) ? (
-                  <span className="flex items-center gap-1.5 text-amber-400 text-xs font-medium">
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                    </svg>
-                    Pass the quiz above to complete this lesson
-                  </span>
-                ) : (
-                  <span>Ready to move on?</span>
-                )}
-              </div>
+              {lesson.textContent && (
+                <div className="lesson-content" data-color-mode={theme}>
+                  <MarkdownViewer source={lesson.textContent} style={{ backgroundColor: "transparent" }} />
+                </div>
+              )}
 
-              {!completedIds.has(activeLesson._id) && !isQuizGated(activeLesson) && (
-                <button
-                  onClick={handleMarkComplete}
-                  disabled={marking}
-                  className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 text-white text-sm font-bold rounded-xl transition-colors shadow-lg shadow-brand-500/20 disabled:opacity-70 flex items-center gap-2"
-                >
-                  {marking ? (
-                    <div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                  ) : (
-                    <>
-                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                      Mark as Complete
-                    </>
-                  )}
-                </button>
+              {lesson.contentType === "file" && lesson.fileUrl && (
+                <Card className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
+                    <Paperclip className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground">{fileNameFrom(lesson.fileUrl)}</p>
+                    <p className="text-sm text-muted-foreground">Resource for this lesson</p>
+                  </div>
+                  <a href={lesson.fileUrl} target="_blank" rel="noreferrer" download className={buttonClasses({ variant: "secondary" })}>
+                    <Download />
+                    Download
+                  </a>
+                </Card>
+              )}
+
+              {!hasContent && <Alert tone="info">This lesson doesn&apos;t have any content yet.</Alert>}
+
+              {lesson.assessmentId && (
+                <QuizPlayer key={lesson.assessmentId} assessmentId={lesson.assessmentId} onPassed={() => handleQuizPassed(lesson._id)} />
+              )}
+
+              {courseDone && !next && (
+                <Alert tone="success" title="You've finished this course">
+                  Every lesson is complete. Your new skills now count towards other courses.
+                </Alert>
               )}
             </div>
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-500">
-            <svg className="w-16 h-16 mb-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            <p>Select a lesson from the syllabus to begin learning.</p>
           </div>
-        )}
+        </article>
+
+        {/* Completion bar */}
+        <div className="sticky bottom-0 z-10 border-t border-border bg-surface">
+          <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-8 lg:px-0">
+            <div className="min-w-0 flex-1 text-sm">
+              {isComplete ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-success">
+                  <CheckCircle />
+                  Completed
+                </span>
+              ) : isGated ? (
+                <span className="inline-flex items-center gap-1.5 text-warning">
+                  <Lock />
+                  Pass the quiz to complete
+                </span>
+              ) : (
+                <span className="hidden text-muted-foreground sm:inline">Finished this lesson?</span>
+              )}
+            </div>
+
+            <IconButton label="Previous lesson" icon={<ChevronLeft />} variant="secondary" disabled={!previous} onClick={() => previous && select(previous)} />
+
+            {!isComplete && !isGated ? (
+              <Button icon={<Check />} loading={marking} onClick={markComplete}>
+                Mark complete
+              </Button>
+            ) : next ? (
+              <Button onClick={() => select(next)}>Next lesson</Button>
+            ) : firstUnfinished && firstUnfinished._id !== lesson._id ? (
+              <Button onClick={() => select(firstUnfinished)}>Next unfinished lesson</Button>
+            ) : (
+              <ButtonLink href="/dashboard">Back to dashboard</ButtonLink>
+            )}
+          </div>
+        </div>
       </div>
+
+      {/* Syllabus drawer on phones and tablets */}
+      <Dialog open={syllabusOpen} onClose={() => setSyllabusOpen(false)} placement="right" size="sm" title="Lessons" description={progressSummary}>
+        {syllabus}
+      </Dialog>
+    </div>
+  );
+}
+
+interface SyllabusProps {
+  sections: Section[];
+  lessonsMap: Record<string, Lesson[]>;
+  completed: Set<string>;
+  activeId: string;
+  onSelect: (lesson: Lesson) => void;
+}
+
+/** The course as a skill path: done, current and upcoming lessons. */
+function Syllabus({ sections, lessonsMap, completed, activeId, onSelect }: SyllabusProps) {
+  return (
+    <div className="space-y-7">
+      {sections.map((section) => {
+        const list = lessonsMap[section._id] ?? [];
+        if (list.length === 0) return null;
+        const doneInSection = list.filter((item) => completed.has(item._id)).length;
+        return (
+          <section key={section._id} aria-label={section.title}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-sm font-semibold text-foreground">{section.title}</h2>
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                {doneInSection}/{list.length}
+              </span>
+            </div>
+            <PathSteps className="mt-3">
+              {list.map((item) => {
+                const active = item._id === activeId;
+                const Icon = typeIcons[item.contentType] ?? FileText;
+                return (
+                  <PathStep key={item._id} size="sm" status={completed.has(item._id) ? "done" : active ? "current" : "upcoming"}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect(item)}
+                      aria-current={active ? "step" : undefined}
+                      className={cn(
+                        "w-full rounded-sm text-left text-sm leading-5 transition-colors",
+                        active ? "font-semibold text-primary" : "text-foreground hover:text-primary"
+                      )}
+                    >
+                      {item.title}
+                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-normal text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <Icon className="size-3.5" />
+                          {typeLabels[item.contentType] ?? "Lesson"}
+                        </span>
+                        {item.estimatedDuration ? <span>{item.estimatedDuration} min</span> : null}
+                        {item.assessmentId && (
+                          <span className="inline-flex items-center gap-1">
+                            <ListChecks className="size-3.5" />
+                            Quiz
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </PathStep>
+                );
+              })}
+            </PathSteps>
+          </section>
+        );
+      })}
     </div>
   );
 }

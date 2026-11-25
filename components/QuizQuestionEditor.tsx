@@ -1,45 +1,69 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
-  getAssessment,
-  updateAssessment,
-  deleteAssessment,
-  addQuestionsToAssessment,
-  removeQuestionFromAssessment,
-  type Assessment,
-  type UpdateAssessmentPayload,
-} from "@/lib/api/assessments";
+  Badge,
+  Button,
+  CheckboxField,
+  ErrorState,
+  Field,
+  IconButton,
+  Input,
+  SegmentedControl,
+  Spinner,
+  Textarea,
+  useConfirm,
+  useErrorDialog,
+} from "@/components/ui";
+import { Plus, Trash, X } from "@/components/ui/icons";
+import { deleteAssessment, getAssessment, removeQuestionFromAssessment, updateAssessment, type Assessment } from "@/lib/api/assessments";
+import { cn } from "@/lib/utils";
 
-// ── Types ────────────────────────────────────────────────────────────
 type QuestionType = "multiple_choice" | "true_false" | "fill_in_the_gap";
 
-interface QuestionOption {
+interface Option {
   id: string;
   text: string;
 }
 
-interface DraftQuestion {
+interface Draft {
   questionText: string;
   questionType: QuestionType;
-  options: QuestionOption[];
+  options: Option[];
   correctAnswer: string;
-  explanation?: string;
+  explanation: string;
 }
 
-const EMPTY_DRAFT: DraftQuestion = {
-  questionText: "",
-  questionType: "multiple_choice",
-  options: [
-    { id: "a", text: "" },
-    { id: "b", text: "" },
-    { id: "c", text: "" },
-    { id: "d", text: "" },
-  ],
-  correctAnswer: "",
-  explanation: "",
+interface StoredQuestion {
+  _id: string;
+  questionText: string;
+  questionType?: QuestionType;
+}
+
+const OPTION_IDS = ["a", "b", "c", "d", "e", "f"];
+
+const typeOptions = [
+  { value: "multiple_choice", label: "Multiple choice" },
+  { value: "true_false", label: "True or false" },
+  { value: "fill_in_the_gap", label: "Fill in the gap" },
+] as const;
+
+const typeLabels: Record<QuestionType, string> = {
+  multiple_choice: "Multiple choice",
+  true_false: "True or false",
+  fill_in_the_gap: "Fill in the gap",
 };
+
+function newDraft(questionType: QuestionType = "multiple_choice"): Draft {
+  return {
+    questionText: "",
+    questionType,
+    options: OPTION_IDS.slice(0, 4).map((id) => ({ id, text: "" })),
+    correctAnswer: "",
+    explanation: "",
+  };
+}
 
 interface QuizQuestionEditorProps {
   lessonId: string;
@@ -47,467 +71,374 @@ interface QuizQuestionEditorProps {
   onDelete?: () => void;
 }
 
-export default function QuizQuestionEditor({
-  lessonId,
-  assessmentId,
-  onDelete,
-}: QuizQuestionEditorProps) {
+export default function QuizQuestionEditor({ lessonId, assessmentId, onDelete }: QuizQuestionEditorProps) {
+  const confirm = useConfirm();
+  const showError = useErrorDialog();
+
   const [assessment, setAssessment] = useState<Assessment | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [settings, setSettings] = useState({ title: "", instructions: "", passMark: "80", isRequired: true });
+  const [savingSettings, setSavingSettings] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  // Settings form
-  const [title, setTitle] = useState("");
-  const [instructions, setInstructions] = useState("");
-  const [passMark, setPassMark] = useState(80);
-  const [isRequired, setIsRequired] = useState(true);
-  const [settingsDirty, setSettingsDirty] = useState(false);
-
-  // Question composer
-  const [draft, setDraft] = useState<DraftQuestion>({ ...EMPTY_DRAFT });
-  const [addingQuestion, setAddingQuestion] = useState(false);
+  const [draft, setDraft] = useState<Draft>(() => newDraft());
+  const [draftError, setDraftError] = useState("");
+  const [adding, setAdding] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const data = await getAssessment(lessonId);
+      setAssessment(data);
+      if (data) {
+        setSettings({ title: data.title, instructions: data.instructions ?? "", passMark: String(data.passMark), isRequired: data.isRequired });
+      }
+    } catch {
+      setFailed(true);
+    }
+  }, [lessonId]);
 
   useEffect(() => {
     load();
-  }, [assessmentId]);
+  }, [load, assessmentId]);
 
-  async function load() {
-    setLoading(true);
-    try {
-      const asmt = await getAssessment(lessonId);
-      if (asmt) {
-        setAssessment(asmt);
-        setTitle(asmt.title);
-        setInstructions(asmt.instructions ?? "");
-        setPassMark(asmt.passMark);
-        setIsRequired(asmt.isRequired);
-      }
-    } catch {
-      toast.error("Failed to load quiz");
-    } finally {
-      setLoading(false);
-    }
+  if (failed) return <ErrorState title="The quiz didn't load" onRetry={load} />;
+
+  if (!assessment) {
+    return (
+      <div role="status" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+        <Spinner className="text-primary" />
+        Loading the quiz
+      </div>
+    );
   }
 
-  async function handleSaveSettings() {
+  const questions = (assessment.questions ?? []) as StoredQuestion[];
+  const settingsDirty =
+    settings.title !== assessment.title ||
+    settings.instructions !== (assessment.instructions ?? "") ||
+    settings.passMark !== String(assessment.passMark) ||
+    settings.isRequired !== assessment.isRequired;
+
+  async function saveSettings(event: FormEvent) {
+    event.preventDefault();
     if (!assessment) return;
-    setSaving(true);
+    setSavingSettings(true);
     try {
-      const payload: UpdateAssessmentPayload = {
-        title: title.trim() || assessment.title,
-        instructions: instructions.trim() || undefined,
+      const passMark = Math.min(100, Math.max(1, parseInt(settings.passMark, 10) || assessment.passMark));
+      const updated = await updateAssessment(assessment._id, {
+        title: settings.title.trim() || assessment.title,
+        instructions: settings.instructions.trim() || undefined,
         passMark,
-        isRequired,
-      };
-      const updated = await updateAssessment(assessment._id, payload);
+        isRequired: settings.isRequired,
+      });
       setAssessment(updated);
-      setSettingsDirty(false);
+      setSettings({ title: updated.title, instructions: updated.instructions ?? "", passMark: String(updated.passMark), isRequired: updated.isRequired });
       toast.success("Quiz settings saved");
-    } catch {
-      toast.error("Failed to save settings");
+    } catch (error) {
+      showError({ title: "The quiz settings weren't saved", error });
     } finally {
-      setSaving(false);
+      setSavingSettings(false);
     }
   }
 
-  async function handleDeleteAssessment() {
+  async function removeQuiz() {
     if (!assessment) return;
-    if (!confirm("Delete this quiz and all its questions? This cannot be undone.")) return;
+    const confirmed = await confirm({
+      title: "Delete this quiz?",
+      description: "All of its questions are deleted too. This can't be undone.",
+      confirmLabel: "Delete quiz",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setDeleting(true);
     try {
       await deleteAssessment(assessment._id);
       toast.success("Quiz deleted");
       onDelete?.();
-    } catch {
-      toast.error("Failed to delete quiz");
+    } catch (error) {
       setDeleting(false);
+      showError({ title: "The quiz wasn't deleted", error });
     }
   }
 
-  function resetDraft() {
-    setDraft({ ...EMPTY_DRAFT });
-  }
-
-  function updateDraftOption(id: string, text: string) {
-    setDraft((prev) => ({
-      ...prev,
-      options: prev.options.map((o) => (o.id === id ? { ...o, text } : o)),
-    }));
-  }
-
-  function addOption() {
-    const ids = ["a", "b", "c", "d", "e", "f"];
-    const nextId = ids[draft.options.length] ?? String(draft.options.length);
-    setDraft((prev) => ({
-      ...prev,
-      options: [...prev.options, { id: nextId, text: "" }],
-    }));
-  }
-
-  function removeOption(id: string) {
-    setDraft((prev) => ({
-      ...prev,
-      options: prev.options.filter((o) => o.id !== id),
-      correctAnswer: prev.correctAnswer === id ? "" : prev.correctAnswer,
-    }));
-  }
-
-  async function handleAddQuestion() {
+  async function removeQuestion(question: StoredQuestion) {
     if (!assessment) return;
-    if (!draft.questionText.trim()) {
-      toast.error("Question text is required");
-      return;
-    }
-    if (draft.questionType === "multiple_choice") {
-      const filled = draft.options.filter((o) => o.text.trim());
-      if (filled.length < 2) {
-        toast.error("Add at least 2 answer options");
-        return;
-      }
-      if (!draft.correctAnswer) {
-        toast.error("Select the correct answer");
-        return;
-      }
-    }
-    if (draft.questionType === "true_false" && !draft.correctAnswer) {
-      toast.error("Select the correct answer (True/False)");
-      return;
-    }
-    if (draft.questionType === "fill_in_the_gap" && !draft.correctAnswer.trim()) {
-      toast.error("Enter the correct answer");
-      return;
-    }
-
-    setAddingQuestion(true);
+    const confirmed = await confirm({
+      title: "Remove this question?",
+      description: question.questionText,
+      confirmLabel: "Remove question",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    setRemovingId(question._id);
     try {
-      // Build question object — backend expects a full question object in a "questions" payload
-      // We POST question data to the backend's assessments/{id}/questions endpoint
-      const questionPayload = {
-        questionText: draft.questionText.trim(),
-        questionType: draft.questionType,
-        options:
-          draft.questionType === "multiple_choice"
-            ? draft.options.filter((o) => o.text.trim())
-            : draft.questionType === "true_false"
-            ? [
-                { id: "true", text: "True" },
-                { id: "false", text: "False" },
-              ]
-            : [],
-        correctAnswer: draft.correctAnswer,
-        explanation: draft.explanation?.trim() || undefined,
-      };
-
-      const res = await fetch(`/api/admin/assessments/${assessment._id}/questions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(questionPayload),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.message ?? "Failed to add question");
-      }
-      const updated: Assessment = await res.json();
-      setAssessment(updated);
-      resetDraft();
-      toast.success("Question added");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add question");
-    } finally {
-      setAddingQuestion(false);
-    }
-  }
-
-  async function handleRemoveQuestion(questionId: string) {
-    if (!assessment) return;
-    setRemovingId(questionId);
-    try {
-      const updated = await removeQuestionFromAssessment(assessment._id, questionId);
-      setAssessment(updated);
+      setAssessment(await removeQuestionFromAssessment(assessment._id, question._id));
       toast.success("Question removed");
-    } catch {
-      toast.error("Failed to remove question");
+    } catch (error) {
+      showError({ title: "The question wasn't removed", error });
     } finally {
       setRemovingId(null);
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-8">
-        <div className="w-5 h-5 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-      </div>
-    );
+  function updateOption(id: string, text: string) {
+    setDraft((current) => ({ ...current, options: current.options.map((option) => (option.id === id ? { ...option, text } : option)) }));
   }
 
-  if (!assessment) return null;
+  function addOption() {
+    setDraft((current) => {
+      const nextId = OPTION_IDS.find((id) => !current.options.some((option) => option.id === id));
+      return nextId ? { ...current, options: [...current.options, { id: nextId, text: "" }] } : current;
+    });
+  }
 
-  const questions: any[] = assessment.questions ?? [];
+  function removeOption(id: string) {
+    setDraft((current) => ({
+      ...current,
+      options: current.options.filter((option) => option.id !== id),
+      correctAnswer: current.correctAnswer === id ? "" : current.correctAnswer,
+    }));
+  }
+
+  async function addQuestion(event: FormEvent) {
+    event.preventDefault();
+    if (!assessment) return;
+    setDraftError("");
+
+    if (!draft.questionText.trim()) return setDraftError("Write the question first.");
+    if (draft.questionType === "multiple_choice") {
+      const filled = draft.options.filter((option) => option.text.trim());
+      if (filled.length < 2) return setDraftError("Add at least two answer options.");
+      if (!draft.correctAnswer || !filled.some((option) => option.id === draft.correctAnswer)) {
+        return setDraftError("Select which option is correct.");
+      }
+    }
+    if (draft.questionType === "true_false" && !draft.correctAnswer) return setDraftError("Choose True or False as the correct answer.");
+    if (draft.questionType === "fill_in_the_gap" && !draft.correctAnswer.trim()) return setDraftError("Enter the correct answer.");
+
+    setAdding(true);
+    try {
+      const payload = {
+        questionText: draft.questionText.trim(),
+        questionType: draft.questionType,
+        options:
+          draft.questionType === "multiple_choice"
+            ? draft.options.filter((option) => option.text.trim())
+            : draft.questionType === "true_false"
+              ? [
+                  { id: "true", text: "True" },
+                  { id: "false", text: "False" },
+                ]
+              : [],
+        correctAnswer: draft.correctAnswer.trim(),
+        explanation: draft.explanation.trim() || undefined,
+      };
+      const res = await fetch(`/api/admin/assessments/${assessment._id}/questions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.message ?? "The question couldn't be added.");
+      }
+      setAssessment((await res.json()) as Assessment);
+      setDraft(newDraft(draft.questionType));
+      toast.success("Question added");
+    } catch (error) {
+      showError({ title: "The question wasn't added", error });
+    } finally {
+      setAdding(false);
+    }
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Settings card */}
-      <div className="p-5 bg-slate-900/60 border border-slate-800/60 rounded-2xl space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-white text-sm">Quiz Settings</h3>
-          <button
-            onClick={handleDeleteAssessment}
-            disabled={deleting}
-            className="text-xs text-red-400 hover:text-red-300 transition-colors disabled:opacity-50"
-          >
-            {deleting ? "Deleting…" : "Delete Quiz"}
-          </button>
-        </div>
-
-        <div>
-          <label className="form-label">Quiz Title</label>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => { setTitle(e.target.value); setSettingsDirty(true); }}
-            className="admin-input"
-          />
-        </div>
-
-        <div>
-          <label className="form-label">Instructions (optional)</label>
-          <textarea
-            value={instructions}
-            onChange={(e) => { setInstructions(e.target.value); setSettingsDirty(true); }}
-            rows={2}
-            placeholder="e.g. Choose the best answer for each question."
-            className="admin-input resize-none"
-          />
-        </div>
-
-        <div>
-          <label className="form-label">Pass Mark (%)</label>
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={passMark}
-            onChange={(e) => { setPassMark(Number(e.target.value)); setSettingsDirty(true); }}
-            className="admin-input"
-          />
-        </div>
-
-        <label className="flex items-center gap-3 p-3 bg-slate-800/40 border border-slate-700/50 rounded-xl cursor-pointer hover:bg-slate-800/60 transition-colors">
-          <input
-            type="checkbox"
-            checked={isRequired}
-            onChange={(e) => { setIsRequired(e.target.checked); setSettingsDirty(true); }}
-            className="w-4 h-4 rounded border-slate-600 bg-slate-900 text-brand-500 focus:ring-brand-500 focus:ring-offset-slate-900"
-          />
-          <div>
-            <div className="text-sm font-bold text-white">Required to complete lesson</div>
-            <div className="text-xs text-slate-400">Students must pass to mark lesson complete</div>
-          </div>
-        </label>
-
-        <button
-          onClick={handleSaveSettings}
-          disabled={saving || !settingsDirty}
-          className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
-            settingsDirty
-              ? "bg-brand-600 hover:bg-brand-500 text-white shadow-[0_4px_16px_rgba(37,99,235,0.3)]"
-              : "bg-slate-800 text-slate-400"
-          } disabled:opacity-50`}
-        >
-          {saving && <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-          {saving ? "Saving…" : settingsDirty ? "Save Settings" : "Saved"}
-        </button>
-      </div>
-
-      {/* Existing questions */}
-      <div className="p-5 bg-slate-900/60 border border-slate-800/60 rounded-2xl space-y-3">
-        <div className="flex items-center justify-between mb-1">
-          <h3 className="font-bold text-white text-sm">
-            Questions{" "}
-            <span className="text-slate-500 font-normal ml-1">({questions.length})</span>
-          </h3>
-        </div>
-
-        {questions.length === 0 ? (
-          <p className="text-sm text-slate-500 text-center py-4">
-            No questions yet — add one below.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {questions.map((q: any, i: number) => (
-              <div
-                key={q._id}
-                className="flex items-start gap-3 p-3 bg-slate-800/40 border border-slate-700/50 rounded-xl"
-              >
-                <span className="w-6 h-6 rounded-lg bg-slate-700 text-slate-400 text-xs font-bold flex items-center justify-center shrink-0">
-                  {i + 1}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-white font-medium leading-snug">{q.questionText}</p>
-                  <p className="text-xs text-slate-500 mt-0.5 capitalize">
-                    {q.questionType?.replace(/_/g, " ")}
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleRemoveQuestion(q._id)}
-                  disabled={removingId === q._id}
-                  className="text-slate-600 hover:text-red-400 transition-colors disabled:opacity-40 p-1 shrink-0"
-                  title="Remove question"
-                >
-                  {removingId === q._id ? (
-                    <span className="w-4 h-4 border border-slate-500 border-t-red-400 rounded-full animate-spin inline-block" />
-                  ) : (
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Add question composer */}
-      <div className="p-5 bg-slate-900/60 border border-slate-800/60 rounded-2xl space-y-4">
-        <h3 className="font-bold text-white text-sm">Add Question</h3>
-
-        {/* Question type */}
-        <div>
-          <label className="form-label">Question Type</label>
-          <select
-            value={draft.questionType}
-            onChange={(e) =>
-              setDraft({ ...EMPTY_DRAFT, questionType: e.target.value as QuestionType })
-            }
-            className="admin-input"
-          >
-            <option value="multiple_choice">Multiple Choice</option>
-            <option value="true_false">True / False</option>
-            <option value="fill_in_the_gap">Fill in the Gap</option>
-          </select>
-        </div>
-
-        {/* Question text */}
-        <div>
-          <label className="form-label">Question</label>
-          <textarea
-            value={draft.questionText}
-            onChange={(e) => setDraft((p) => ({ ...p, questionText: e.target.value }))}
-            rows={2}
-            placeholder="e.g. What is the main purpose of React hooks?"
-            className="admin-input resize-none"
-          />
-        </div>
-
-        {/* Multiple choice options */}
-        {draft.questionType === "multiple_choice" && (
-          <div className="space-y-2">
-            <label className="form-label">Answer Options</label>
-            {draft.options.map((opt) => (
-              <div key={opt.id} className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="correct"
-                  value={opt.id}
-                  checked={draft.correctAnswer === opt.id}
-                  onChange={() => setDraft((p) => ({ ...p, correctAnswer: opt.id }))}
-                  className="w-4 h-4 text-brand-500 bg-slate-900 border-slate-600 focus:ring-brand-500"
-                  title="Mark as correct"
-                />
-                <span className="text-xs font-bold text-slate-500 w-5 uppercase">{opt.id}</span>
-                <input
-                  type="text"
-                  value={opt.text}
-                  onChange={(e) => updateDraftOption(opt.id, e.target.value)}
-                  placeholder={`Option ${opt.id.toUpperCase()}`}
-                  className="admin-input flex-1"
-                />
-                {draft.options.length > 2 && (
-                  <button
-                    onClick={() => removeOption(opt.id)}
-                    className="text-slate-600 hover:text-red-400 transition-colors"
-                  >
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-            ))}
-            <p className="text-xs text-slate-500">Select the radio button for the correct answer.</p>
-            {draft.options.length < 6 && (
-              <button
-                onClick={addOption}
-                className="text-xs text-brand-400 hover:text-brand-300 transition-colors"
-              >
-                + Add option
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* True / False */}
-        {draft.questionType === "true_false" && (
-          <div>
-            <label className="form-label">Correct Answer</label>
-            <div className="flex gap-3">
-              {["true", "false"].map((val) => (
-                <button
-                  key={val}
-                  onClick={() => setDraft((p) => ({ ...p, correctAnswer: val }))}
-                  className={`flex-1 py-2.5 rounded-xl border text-sm font-bold capitalize transition-colors ${
-                    draft.correctAnswer === val
-                      ? "border-brand-500 bg-brand-500/10 text-white"
-                      : "border-slate-700 text-slate-400 hover:border-slate-600"
-                  }`}
-                >
-                  {val === "true" ? "✓ True" : "✕ False"}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Fill in the gap */}
-        {draft.questionType === "fill_in_the_gap" && (
-          <div>
-            <label className="form-label">Correct Answer</label>
-            <input
-              type="text"
-              value={draft.correctAnswer}
-              onChange={(e) => setDraft((p) => ({ ...p, correctAnswer: e.target.value }))}
-              placeholder="Exact answer (case-insensitive)"
-              className="admin-input"
+    <div className="space-y-8">
+      <form onSubmit={saveSettings} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+          <Field label="Quiz title" htmlFor="quiz-title">
+            <Input id="quiz-title" value={settings.title} onChange={(event) => setSettings((current) => ({ ...current, title: event.target.value }))} />
+          </Field>
+          <Field label="Pass mark (%)" htmlFor="quiz-pass-mark">
+            <Input
+              id="quiz-pass-mark"
+              type="number"
+              min={1}
+              max={100}
+              value={settings.passMark}
+              onChange={(event) => setSettings((current) => ({ ...current, passMark: event.target.value }))}
             />
-          </div>
-        )}
-
-        {/* Explanation */}
-        <div>
-          <label className="form-label">Explanation (optional)</label>
-          <textarea
-            value={draft.explanation ?? ""}
-            onChange={(e) => setDraft((p) => ({ ...p, explanation: e.target.value }))}
-            rows={2}
-            placeholder="Shown to students after they answer."
-            className="admin-input resize-none"
-          />
+          </Field>
         </div>
+        <Field label="Instructions" htmlFor="quiz-instructions" optional>
+          <Textarea
+            id="quiz-instructions"
+            rows={2}
+            placeholder="Choose the best answer for each question."
+            value={settings.instructions}
+            onChange={(event) => setSettings((current) => ({ ...current, instructions: event.target.value }))}
+          />
+        </Field>
+        <CheckboxField
+          label="Learners must pass to complete the lesson"
+          description="Turn this off to make the quiz optional."
+          checked={settings.isRequired}
+          onChange={(event) => setSettings((current) => ({ ...current, isRequired: event.target.checked }))}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button type="button" variant="danger-ghost" icon={<Trash />} loading={deleting} onClick={removeQuiz}>
+            Delete quiz
+          </Button>
+          <Button type="submit" variant={settingsDirty ? "primary" : "secondary"} disabled={!settingsDirty} loading={savingSettings}>
+            {settingsDirty ? "Save quiz settings" : "Settings saved"}
+          </Button>
+        </div>
+      </form>
 
-        <button
-          onClick={handleAddQuestion}
-          disabled={addingQuestion}
-          className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-bold transition-colors shadow-[0_4px_16px_rgba(37,99,235,0.3)] disabled:opacity-50 flex items-center justify-center gap-2"
-        >
-          {addingQuestion && (
-            <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+      <section aria-labelledby="quiz-questions-heading">
+        <h3 id="quiz-questions-heading" className="text-sm font-semibold text-foreground">
+          Questions <span className="font-normal text-muted-foreground">({questions.length})</span>
+        </h3>
+        {questions.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No questions yet. Add the first one below.</p>
+        ) : (
+          <ol className="mt-3 divide-y divide-border rounded-md border border-border">
+            {questions.map((question, index) => (
+              <li key={question._id} className="flex items-start gap-3 p-3">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground">
+                  {index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-foreground">{question.questionText}</p>
+                  {question.questionType && <Badge className="mt-1.5">{typeLabels[question.questionType] ?? question.questionType}</Badge>}
+                </div>
+                <IconButton
+                  size="sm"
+                  variant="danger-ghost"
+                  label="Remove question"
+                  icon={<Trash />}
+                  loading={removingId === question._id}
+                  onClick={() => removeQuestion(question)}
+                />
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section aria-labelledby="add-question-heading" className="rounded-lg border border-border bg-background p-4 sm:p-5">
+        <h3 id="add-question-heading" className="text-sm font-semibold text-foreground">
+          Add a question
+        </h3>
+        <form onSubmit={addQuestion} className="mt-4 space-y-4">
+          <SegmentedControl
+            label="Question type"
+            value={draft.questionType}
+            options={typeOptions}
+            onChange={(questionType) => {
+              setDraft(newDraft(questionType));
+              setDraftError("");
+            }}
+          />
+
+          <Field label="Question" htmlFor="draft-question">
+            <Textarea
+              id="draft-question"
+              rows={2}
+              placeholder="What does a learning rate control?"
+              value={draft.questionText}
+              onChange={(event) => setDraft((current) => ({ ...current, questionText: event.target.value }))}
+            />
+          </Field>
+
+          {draft.questionType === "multiple_choice" && (
+            <fieldset>
+              <legend className="text-sm font-medium text-foreground">Answer options</legend>
+              <p className="text-sm text-muted-foreground">Select the correct one.</p>
+              <div className="mt-3 space-y-2">
+                {draft.options.map((option) => (
+                  <div key={option.id} className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="draft-correct-option"
+                      aria-label={`Option ${option.id.toUpperCase()} is correct`}
+                      checked={draft.correctAnswer === option.id}
+                      onChange={() => setDraft((current) => ({ ...current, correctAnswer: option.id }))}
+                      className="size-4 shrink-0 cursor-pointer"
+                    />
+                    <span className="w-4 text-xs font-semibold uppercase text-muted-foreground">{option.id}</span>
+                    <div className="min-w-0 flex-1">
+                      <Input
+                        aria-label={`Option ${option.id.toUpperCase()}`}
+                        placeholder={`Option ${option.id.toUpperCase()}`}
+                        value={option.text}
+                        onChange={(event) => updateOption(option.id, event.target.value)}
+                      />
+                    </div>
+                    {draft.options.length > 2 && (
+                      <IconButton size="sm" label={`Remove option ${option.id.toUpperCase()}`} icon={<X />} onClick={() => removeOption(option.id)} />
+                    )}
+                  </div>
+                ))}
+              </div>
+              {draft.options.length < OPTION_IDS.length && (
+                <Button variant="ghost" size="sm" icon={<Plus />} className="mt-2" onClick={addOption}>
+                  Add option
+                </Button>
+              )}
+            </fieldset>
           )}
-          {addingQuestion ? "Adding…" : "+ Add Question"}
-        </button>
-      </div>
+
+          {draft.questionType === "true_false" && (
+            <fieldset>
+              <legend className="text-sm font-medium text-foreground">Correct answer</legend>
+              <div className="mt-2 grid grid-cols-2 gap-2.5">
+                {["true", "false"].map((value) => (
+                  <label
+                    key={value}
+                    className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface p-3 text-sm transition-colors hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
+                  >
+                    <input
+                      type="radio"
+                      name="draft-true-false"
+                      checked={draft.correctAnswer === value}
+                      onChange={() => setDraft((current) => ({ ...current, correctAnswer: value }))}
+                      className="size-4 shrink-0 cursor-pointer"
+                    />
+                    <span className="text-foreground">{value === "true" ? "True" : "False"}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          {draft.questionType === "fill_in_the_gap" && (
+            <Field label="Correct answer" htmlFor="draft-answer" hint="Learners' answers are matched without regard to capital letters.">
+              <Input
+                id="draft-answer"
+                value={draft.correctAnswer}
+                onChange={(event) => setDraft((current) => ({ ...current, correctAnswer: event.target.value }))}
+              />
+            </Field>
+          )}
+
+          <Field label="Explanation" htmlFor="draft-explanation" optional hint="Shown to learners after they submit.">
+            <Textarea
+              id="draft-explanation"
+              rows={2}
+              value={draft.explanation}
+              onChange={(event) => setDraft((current) => ({ ...current, explanation: event.target.value }))}
+            />
+          </Field>
+
+          {draftError && <p className={cn("text-sm text-danger")}>{draftError}</p>}
+
+          <Button type="submit" icon={<Plus />} loading={adding}>
+            Add question
+          </Button>
+        </form>
+      </section>
     </div>
   );
 }

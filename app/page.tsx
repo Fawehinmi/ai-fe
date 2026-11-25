@@ -1,41 +1,32 @@
-import Navbar from "@/components/landing/Navbar";
+import { auth } from "@/auth";
+import CoursesPreview from "@/components/landing/CoursesPreview";
+import CTABanner from "@/components/landing/CTABanner";
+import FAQ from "@/components/landing/FAQ";
+import Features from "@/components/landing/Features";
+import Footer from "@/components/landing/Footer";
 import Hero from "@/components/landing/Hero";
 import HowItWorks from "@/components/landing/HowItWorks";
-import Features from "@/components/landing/Features";
-import CoursesPreview from "@/components/landing/CoursesPreview";
+import Navbar from "@/components/landing/Navbar";
 import Testimonials from "@/components/landing/Testimonials";
-import FAQ from "@/components/landing/FAQ";
-import CTABanner from "@/components/landing/CTABanner";
-import Footer from "@/components/landing/Footer";
+import { homePathFor } from "@/lib/routes";
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const session = await auth();
+  const signedIn = Boolean(session);
+  const homeHref = homePathFor(session);
+
   return (
     <>
-      <Navbar />
-
-      <main>
-        {/* 1 — Hero */}
-        <Hero />
-
-        {/* 2 — How it works */}
+      <Navbar signedIn={signedIn} homeHref={homeHref} />
+      <main id="main-content">
+        <Hero signedIn={signedIn} homeHref={homeHref} />
         <HowItWorks />
-
-        {/* 3 — Features */}
         <Features />
-
-        {/* 4 — Courses preview */}
-        <CoursesPreview />
-
-        {/* 5 — Testimonials */}
+        <CoursesPreview signedIn={signedIn} />
         <Testimonials />
-
-        {/* 6 — FAQ */}
         <FAQ />
-
-        {/* 7 — CTA Banner */}
-        <CTABanner />
+        <CTABanner signedIn={signedIn} homeHref={homeHref} />
       </main>
-
       <Footer />
     </>
   );

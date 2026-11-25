@@ -1,48 +1,34 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
-import { Toaster } from "sonner";
-import { SessionProvider } from "next-auth/react";
+import type { Metadata, Viewport } from "next";
+import { fontReading, fontSans } from "./fonts";
+import Providers from "./providers";
+import { themeInitScript } from "@/components/theme/theme-script";
+import { siteConfig } from "@/lib/site-config";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
-});
-
 export const metadata: Metadata = {
-  title: "AI-BBI — Learn with Intelligence",
-  description:
-    "AI-BBI is an AI-powered learning platform for students. Explore 200+ courses, get help from your personal AI tutor, and earn verified certificates at your own pace.",
+  title: {
+    default: `${siteConfig.name}: ${siteConfig.tagline}`,
+    template: `%s | ${siteConfig.name}`,
+  },
+  description: siteConfig.description,
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1626" },
+  ],
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+    <html lang="en" className={`${fontSans.variable} ${fontReading.variable}`} suppressHydrationWarning>
       <head>
-        {/* Satoshi — primary brand font */}
-        <link rel="preconnect" href="https://api.fontshare.com" />
-        <link
-          href="https://api.fontshare.com/v2/css?f[]=satoshi@300,400,500,600,700,800,900&display=swap"
-          rel="stylesheet"
-        />
-        {/* Inter — secondary font */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
-          rel="stylesheet"
-        />
+        {/* Applies the saved theme before the first paint, so there is no flash */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full flex flex-col">
-        <SessionProvider>
-          {children}
-          <Toaster richColors position="top-center" />
-        </SessionProvider>
+      <body>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

@@ -1,326 +1,285 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  getSkills,
-  getSkillRelationships,
-  updateSkillRelationships,
-  type Skill,
-} from "@/lib/api/skills";
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  CardHeader,
+  CheckboxField,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  PageHeader,
+  PageLoader,
+  Select,
+  Spinner,
+  useConfirm,
+  useErrorDialog,
+} from "@/components/ui";
+import { Check, Search, Target } from "@/components/ui/icons";
+import { getSkillRelationships, getSkills, updateSkillRelationships, type Skill } from "@/lib/api/skills";
+import { refId } from "@/lib/utils";
+
+function sameSet(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  const set = new Set(a);
+  return b.every((id) => set.has(id));
+}
 
 export default function SkillRelationshipsPage() {
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [selectedSkillId, setSelectedSkillId] = useState<string>("");
-  const [selectedImpliedIds, setSelectedImpliedIds] = useState<string[]>([]);
-  const [availableSkills, setAvailableSkills] = useState<Skill[]>([]);
-  const [loadingList, setLoadingList] = useState(true);
+  const confirm = useConfirm();
+  const showError = useErrorDialog();
+  const [skills, setSkills] = useState<Skill[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [selectedId, setSelectedId] = useState("");
+  const [available, setAvailable] = useState<Skill[]>([]);
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [impliedIds, setImpliedIds] = useState<string[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailFailed, setDetailFailed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
 
-  // Load all skills on mount
-  useEffect(() => {
-    loadSkills();
+  const load = useCallback(async () => {
+    try {
+      const data = [...(await getSkills())].sort((a, b) => a.name.localeCompare(b.name));
+      setSkills(data);
+      if (data.length > 0) setSelectedId((current) => current || data[0]._id);
+    } catch {
+      setFailed(true);
+    }
   }, []);
 
-  async function loadSkills() {
-    setLoadingList(true);
-    try {
-      const data = await getSkills();
-      setSkills(data);
-      if (data.length > 0 && !selectedSkillId) {
-        setSelectedSkillId(data[0]._id);
-      }
-    } catch {
-      toast.error("Failed to load skills catalog");
-    } finally {
-      setLoadingList(false);
-    }
-  }
-
-  // Load selected skill relationships whenever selectedSkillId changes
   useEffect(() => {
-    if (selectedSkillId) {
-      loadRelationships(selectedSkillId);
-    }
-  }, [selectedSkillId]);
+    load();
+  }, [load]);
 
-  async function loadRelationships(id: string) {
+  const loadDetail = useCallback(async (id: string) => {
     setLoadingDetail(true);
+    setDetailFailed(false);
     try {
       const data = await getSkillRelationships(id);
-      const impliedIds = (data.skill.impliesSkills ?? []).map((s) =>
-        typeof s === "object" && s !== null ? (s as any)._id : s
-      );
-      setSelectedImpliedIds(impliedIds);
-      setAvailableSkills(data.availableSkills);
+      const ids = (data.skill.impliesSkills ?? []).map(refId).filter(Boolean);
+      setAvailable([...data.availableSkills].sort((a, b) => a.name.localeCompare(b.name)));
+      setSavedIds(ids);
+      setImpliedIds(ids);
     } catch {
-      toast.error("Failed to load skill relationships");
+      setDetailFailed(true);
     } finally {
       setLoadingDetail(false);
     }
-  }
+  }, []);
 
-  const selectedSkill = useMemo(() => {
-    return skills.find((s) => s._id === selectedSkillId);
-  }, [skills, selectedSkillId]);
+  useEffect(() => {
+    if (selectedId) loadDetail(selectedId);
+  }, [selectedId, loadDetail]);
 
-  const categories = useMemo(() => {
-    const set = new Set(availableSkills.map((s) => s.category).filter(Boolean));
-    return Array.from(set).sort();
-  }, [availableSkills]);
+  const selected = skills?.find((skill) => skill._id === selectedId) ?? null;
+  const dirty = !sameSet(savedIds, impliedIds);
+  const nameOf = (id: string) => skills?.find((skill) => skill._id === id)?.name ?? available.find((skill) => skill._id === id)?.name ?? id;
 
-  const filteredAvailableSkills = useMemo(() => {
-    return availableSkills.filter((s) => {
-      const matchCat = categoryFilter === "all" || s.category === categoryFilter;
-      const matchSearch =
-        searchQuery === "" ||
-        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.category.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchCat && matchSearch;
+  const categories = useMemo(() => Array.from(new Set(available.map((skill) => skill.category).filter(Boolean))).sort(), [available]);
+
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return available.filter((skill) => {
+      if (category !== "all" && skill.category !== category) return false;
+      return !term || skill.name.toLowerCase().includes(term) || skill.category.toLowerCase().includes(term);
     });
-  }, [availableSkills, categoryFilter, searchQuery]);
+  }, [available, query, category]);
 
-  function toggleImplied(id: string) {
-    setSelectedImpliedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
+  async function changeSkill(id: string) {
+    if (id === selectedId) return;
+    if (dirty) {
+      const discard = await confirm({
+        title: "Discard unsaved changes?",
+        description: `Your changes to ${selected?.name ?? "this skill"} haven't been saved.`,
+        confirmLabel: "Discard changes",
+        tone: "danger",
+      });
+      if (!discard) return;
+    }
+    setQuery("");
+    setCategory("all");
+    setSelectedId(id);
   }
 
-  async function handleSave() {
-    if (!selectedSkillId) return;
+  function toggle(id: string) {
+    setImpliedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
+
+  async function save() {
+    if (!selectedId) return;
     setSaving(true);
     try {
-      const updated = await updateSkillRelationships(selectedSkillId, selectedImpliedIds);
-      setSkills((prev) => prev.map((s) => (s._id === updated._id ? updated : s)));
-      toast.success(
-        `Implication hierarchy updated: "${selectedSkill?.name}" now implies ${selectedImpliedIds.length} skill(s).`
-      );
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update skill relationships");
+      const updated = await updateSkillRelationships(selectedId, impliedIds);
+      setSkills((current) => (current ?? []).map((skill) => (skill._id === updated._id ? updated : skill)));
+      setSavedIds(impliedIds);
+      toast.success("Relationships saved");
+    } catch (error) {
+      showError({ title: "The relationships weren't saved", error, actionLabel: "Try again", onAction: save });
     } finally {
       setSaving(false);
     }
   }
 
+  const header = (
+    <PageHeader
+      back={{ href: "/admin/skills", label: "Skills" }}
+      title="Skill relationships"
+      description="When a learner masters a skill, they also get credit for every skill it includes."
+    />
+  );
+
+  if (failed) {
+    return (
+      <>
+        {header}
+        <Card>
+          <ErrorState
+            title="Skills didn't load"
+            onRetry={() => {
+              setFailed(false);
+              load();
+            }}
+          />
+        </Card>
+      </>
+    );
+  }
+
+  if (!skills) {
+    return (
+      <>
+        {header}
+        <PageLoader />
+      </>
+    );
+  }
+
+  if (skills.length === 0) {
+    return (
+      <>
+        {header}
+        <Card>
+          <EmptyState
+            icon={<Target className="size-5" />}
+            title="No skills yet"
+            description="Create skills first, then come back to link them."
+            action={<ButtonLink href="/admin/skills">Go to skills</ButtonLink>}
+          />
+        </Card>
+      </>
+    );
+  }
+
   return (
-    <div className="space-y-8 animate-fade-in pb-16">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/admin/skills"
-              className="text-xs font-semibold text-slate-500 hover:text-white transition-colors"
-            >
-              &larr; Back to Skills Catalog
-            </Link>
-          </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight mt-1">Skill Implication Hierarchy</h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Define transitive mastery implications. Mastering a higher-level skill automatically implies mastery of fundamental skills.
-          </p>
-        </div>
+    <>
+      {header}
 
-        {selectedSkill && (
-          <button
-            onClick={handleSave}
-            disabled={saving || loadingDetail}
-            className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-bold shadow-lg shadow-brand-500/25 active:scale-95 disabled:opacity-50 transition-all"
-          >
-            {saving ? "Saving Hierarchy..." : "Save Relationships"}
-          </button>
-        )}
-      </div>
-
-      {loadingList ? (
-        <div className="flex items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-        </div>
-      ) : skills.length === 0 ? (
-        <div className="p-12 border border-slate-800 bg-slate-900/40 rounded-3xl text-center">
-          <h3 className="text-white font-bold text-lg mb-2">No skills in catalog</h3>
-          <p className="text-slate-500 text-sm mb-6">Create skills first before configuring relationships.</p>
-          <Link
-            href="/admin/skills"
-            className="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold text-sm"
-          >
-            Go to Skills
-          </Link>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column: Source Skill Selector */}
-          <div className="lg:col-span-1 space-y-4">
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                1. Select Source Skill
-              </h3>
-              <p className="text-xs text-slate-500">
-                Choose the higher-level skill for which you want to define implied foundational skills.
-              </p>
-
-              <select
-                value={selectedSkillId}
-                onChange={(e) => setSelectedSkillId(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-semibold focus:outline-none focus:border-brand-500"
-              >
-                {skills.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.name} ({s.category})
+      <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <Card>
+            <Field label="Skill" htmlFor="source-skill">
+              <Select id="source-skill" value={selectedId} onChange={(event) => changeSkill(event.target.value)}>
+                {skills.map((skill) => (
+                  <option key={skill._id} value={skill._id}>
+                    {skill.name} ({skill.category})
                   </option>
                 ))}
-              </select>
+              </Select>
+            </Field>
+            {selected?.description && <p className="mt-3 text-sm text-muted-foreground">{selected.description}</p>}
+          </Card>
 
-              {selectedSkill && (
-                <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700/60 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-brand-400 uppercase">{selectedSkill.category}</span>
-                    <span className="text-[10px] text-slate-500 font-mono">ID: {selectedSkill._id.slice(-6)}</span>
-                  </div>
-                  <h4 className="font-bold text-white text-base">{selectedSkill.name}</h4>
-                  {selectedSkill.description && (
-                    <p className="text-xs text-slate-400 line-clamp-3">{selectedSkill.description}</p>
-                  )}
-                </div>
-              )}
+          <Card>
+            <h2 className="text-sm font-semibold text-foreground">Mastering {selected?.name} also counts as</h2>
+            {impliedIds.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">No other skills yet. Tick them in the list.</p>
+            ) : (
+              <ul className="mt-3 flex flex-wrap gap-1.5">
+                {impliedIds.map((id) => (
+                  <li key={id}>
+                    <Badge tone="success" icon={<Check className="size-3" />}>
+                      {nameOf(id)}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <Card padding="none" className="flex flex-col">
+          <div className="border-b border-border p-5">
+            <CardHeader
+              title={`Skills included in ${selected?.name ?? "this skill"}`}
+              description="Tick every foundation skill this one already covers."
+              action={<Badge tone="primary">{impliedIds.length} selected</Badge>}
+            />
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+              <div className="flex-1">
+                <Input
+                  type="search"
+                  aria-label="Search skills"
+                  placeholder="Search skills"
+                  icon={<Search />}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              <Select aria-label="Filter by category" value={category} onChange={(event) => setCategory(event.target.value)} wrapperClassName="sm:w-52">
+                <option value="all">All categories</option>
+                {categories.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </Select>
             </div>
+          </div>
 
-            {/* Implication Summary */}
-            {selectedSkill && (
-              <div className="p-5 rounded-2xl bg-brand-500/5 border border-brand-500/20 space-y-3">
-                <h4 className="text-xs font-bold text-brand-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <span>⚡</span> Live Implication Cascade
-                </h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  When a learner masters <strong className="text-white">{selectedSkill.name}</strong>, they will automatically be granted effective eligibility for:
-                </p>
-                {selectedImpliedIds.length === 0 ? (
-                  <p className="text-xs text-slate-500 italic">No implied skills configured.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {selectedImpliedIds.map((id) => {
-                      const s = skills.find((x) => x._id === id);
-                      return (
-                        <span
-                          key={id}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-500/15 text-brand-300 border border-brand-500/30 flex items-center gap-1"
-                        >
-                          <span>✓</span> {s?.name ?? id}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
+          <div className="flex-1 p-5">
+            {loadingDetail ? (
+              <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+                <Spinner className="text-primary" />
+                Loading skills
+              </div>
+            ) : detailFailed ? (
+              <ErrorState title="This skill's relationships didn't load" onRetry={() => loadDetail(selectedId)} />
+            ) : visible.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">No skills match this search.</p>
+            ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {visible.map((skill) => (
+                  <CheckboxField
+                    key={skill._id}
+                    label={skill.name}
+                    description={skill.category}
+                    checked={impliedIds.includes(skill._id)}
+                    onChange={() => toggle(skill._id)}
+                  />
+                ))}
               </div>
             )}
           </div>
 
-          {/* Right Column: Multi-select Implied Skills */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-bold text-white">
-                    2. Select Implied Foundational Skills
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Check all skills that are automatically considered mastered when{" "}
-                    <span className="text-brand-300 font-semibold">{selectedSkill?.name}</span> is mastered.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-800 text-brand-400 border border-slate-700">
-                    {selectedImpliedIds.length} Selected
-                  </span>
-                </div>
-              </div>
-
-              {/* Filters */}
-              <div className="flex flex-col sm:flex-row items-center gap-3">
-                <input
-                  type="text"
-                  placeholder="Search skills to imply..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full sm:flex-1 px-3.5 py-2 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-xs focus:outline-none focus:border-brand-500"
-                />
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="w-full sm:w-auto bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500"
-                >
-                  <option value="all">All Categories</option>
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Implied Skills List */}
-              {loadingDetail ? (
-                <div className="flex items-center justify-center py-16">
-                  <div className="w-6 h-6 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-                </div>
-              ) : filteredAvailableSkills.length === 0 ? (
-                <div className="p-8 text-center border border-slate-800 rounded-xl bg-slate-800/30">
-                  <p className="text-xs text-slate-400">No available skills found.</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[480px] overflow-y-auto pr-1">
-                  {filteredAvailableSkills.map((skill) => {
-                    const isSelected = selectedImpliedIds.includes(skill._id);
-                    return (
-                      <button
-                        type="button"
-                        key={skill._id}
-                        onClick={() => toggleImplied(skill._id)}
-                        className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 group ${
-                          isSelected
-                            ? "bg-brand-500/15 border-brand-500/50 text-white shadow-md shadow-brand-500/10"
-                            : "bg-slate-800/40 border-slate-700/60 hover:border-slate-600 text-slate-300"
-                        }`}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                            isSelected
-                              ? "bg-brand-500 border-brand-500 text-white"
-                              : "border-slate-600 bg-slate-800 group-hover:border-slate-500"
-                          }`}
-                        >
-                          {isSelected && (
-                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-semibold leading-snug">{skill.name}</p>
-                            <span className="text-[10px] uppercase font-bold text-slate-500">
-                              {skill.category}
-                            </span>
-                          </div>
-                          {skill.description && (
-                            <p className="text-xs text-slate-400 line-clamp-2 mt-1">
-                              {skill.description}
-                            </p>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 rounded-b-lg border-t border-border bg-surface p-4">
+            {dirty && <span className="mr-auto text-sm font-medium text-warning">Unsaved changes</span>}
+            <Button variant="secondary" disabled={!dirty || saving} onClick={() => setImpliedIds(savedIds)}>
+              Discard
+            </Button>
+            <Button loading={saving} disabled={!dirty} onClick={save}>
+              Save changes
+            </Button>
           </div>
-        </div>
-      )}
-    </div>
+        </Card>
+      </div>
+    </>
   );
 }

@@ -1,251 +1,228 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
-import {
-  getStudentCoursesWithLockStatus,
-  getMyEnrollments,
-  getStudentLevels,
-  type CourseWithLockStatus,
-  type Enrollment,
-} from "@/lib/api/student";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PrerequisiteChainModal from "@/components/PrerequisiteChainModal";
+import { CourseThumb } from "@/components/courses/CourseThumb";
+import { Badge, Button, ButtonLink, Card, Chip, EmptyState, ErrorState, Input, PageHeader, PageLoader, Select } from "@/components/ui";
+import { BookOpen, Lock, Route, Search } from "@/components/ui/icons";
+import { getMyEnrollments, getStudentCoursesWithLockStatus, getStudentLevels, type CourseWithLockStatus } from "@/lib/api/student";
+import { formatPrice, refField, refId } from "@/lib/utils";
+
+type CourseState = "ready" | "locked" | "enrolled";
+type Filter = "all" | CourseState;
+interface LevelOption {
+  _id: string;
+  name: string;
+  isActive?: boolean;
+}
+
+const filters: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "ready", label: "Ready to start" },
+  { value: "locked", label: "Locked" },
+  { value: "enrolled", label: "Enrolled" },
+];
 
 export default function CoursesPage() {
-  const [items, setItems] = useState<CourseWithLockStatus[]>([]);
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [levels, setLevels] = useState<any[]>([]);
-  const [selectedLevel, setSelectedLevel] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<CourseWithLockStatus[] | null>(null);
+  const [enrolledIds, setEnrolledIds] = useState<Set<string>>(() => new Set());
+  const [levels, setLevels] = useState<LevelOption[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [levelId, setLevelId] = useState("all");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [unlockTarget, setUnlockTarget] = useState<{ id: string; title: string } | null>(null);
 
-  // Prerequisite modal state
-  const [selectedLockedCourse, setSelectedLockedCourse] = useState<{ id: string; title: string } | null>(null);
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function loadData() {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const [coursesWithStatus, enrollmentsData, levelsData] = await Promise.all([
+      const [courses, enrollments, levelList] = await Promise.all([
         getStudentCoursesWithLockStatus(),
         getMyEnrollments(),
-        getStudentLevels(),
+        getStudentLevels().catch(() => [] as LevelOption[]),
       ]);
-      setItems(coursesWithStatus);
-      setEnrollments(enrollmentsData);
-      setLevels(levelsData.filter((l) => l.isActive));
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+      setItems(courses);
+      setEnrolledIds(new Set(enrollments.map((enrollment) => refId(enrollment.courseId))));
+      setLevels((levelList as LevelOption[]).filter((level) => level.isActive !== false));
+    } catch {
+      setFailed(true);
     }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const stateOf = useCallback(
+    (item: CourseWithLockStatus): CourseState => (enrolledIds.has(item.course._id) ? "enrolled" : item.locked ? "locked" : "ready"),
+    [enrolledIds]
+  );
+
+  const counts = useMemo(() => {
+    const result: Record<Filter, number> = { all: 0, ready: 0, locked: 0, enrolled: 0 };
+    for (const item of items ?? []) {
+      result.all += 1;
+      result[stateOf(item)] += 1;
+    }
+    return result;
+  }, [items, stateOf]);
+
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return (items ?? []).filter(({ course, ...rest }) => {
+      if (levelId !== "all" && refId(course.levelId) !== levelId) return false;
+      if (filter !== "all" && stateOf({ course, ...rest }) !== filter) return false;
+      if (term && !course.title.toLowerCase().includes(term) && !(course.description ?? "").toLowerCase().includes(term)) return false;
+      return true;
+    });
+  }, [items, query, levelId, filter, stateOf]);
+
+  function clearFilters() {
+    setQuery("");
+    setLevelId("all");
+    setFilter("all");
   }
 
-  const enrolledCourseIds = useMemo(() => {
-    return new Set(
-      enrollments.map((e) => (typeof e.courseId === "string" ? e.courseId : e.courseId._id))
-    );
-  }, [enrollments]);
+  return (
+    <>
+      <PageHeader title="Courses" description="Courses unlock as you master the skills they need." />
 
-  const filteredItems = useMemo(() => {
-    return items.filter(({ course }) => {
-      const courseLvlId =
-        typeof course.levelId === "object" && course.levelId !== null
-          ? (course.levelId as any)._id
-          : course.levelId;
-      const matchLevel = selectedLevel === "all" || courseLvlId === selectedLevel;
-      const matchSearch =
-        searchQuery === "" ||
-        course.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (course.description && course.description.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchLevel && matchSearch;
-    });
-  }, [items, selectedLevel, searchQuery]);
+      {failed ? (
+        <Card>
+          <ErrorState
+            title="Courses didn't load"
+            onRetry={() => {
+              setFailed(false);
+              load();
+            }}
+          />
+        </Card>
+      ) : !items ? (
+        <PageLoader />
+      ) : items.length === 0 ? (
+        <Card>
+          <EmptyState icon={<BookOpen className="size-5" />} title="No courses yet" description="New courses appear here as soon as they're published." />
+        </Card>
+      ) : (
+        <>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex-1">
+              <Input
+                type="search"
+                aria-label="Search courses"
+                placeholder="Search courses"
+                icon={<Search />}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
+            {levels.length > 0 && (
+              <Select aria-label="Filter by level" value={levelId} onChange={(event) => setLevelId(event.target.value)} wrapperClassName="sm:w-52">
+                <option value="all">All levels</option>
+                {levels.map((level) => (
+                  <option key={level._id} value={level._id}>
+                    {level.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
+
+          <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+            {filters.map((option) => (
+              <Chip key={option.value} selected={filter === option.value} count={counts[option.value]} onClick={() => setFilter(option.value)}>
+                {option.label}
+              </Chip>
+            ))}
+          </div>
+
+          {visible.length === 0 ? (
+            <Card className="mt-6">
+              <EmptyState
+                icon={<Search className="size-5" />}
+                title="No courses match"
+                description="Try another search or clear the filters."
+                action={
+                  <Button variant="secondary" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            </Card>
+          ) : (
+            <ul className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {visible.map((item) => (
+                <li key={item.course._id}>
+                  <CourseCard
+                    item={item}
+                    state={stateOf(item)}
+                    onUnlock={() => setUnlockTarget({ id: item.course._id, title: item.course.title })}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
+      <PrerequisiteChainModal
+        courseId={unlockTarget?.id ?? ""}
+        courseTitle={unlockTarget?.title ?? ""}
+        isOpen={unlockTarget !== null}
+        onClose={() => setUnlockTarget(null)}
+      />
+    </>
+  );
+}
+
+function CourseCard({ item, state, onUnlock }: { item: CourseWithLockStatus; state: CourseState; onUnlock: () => void }) {
+  const { course, missingSkills } = item;
+  const level = refField(course.levelId, "name");
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 animate-fade-in pb-16">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Course Catalog</h1>
-          <p className="text-slate-400 mt-1 text-sm">
-            All courses across all levels. Skill mastery unlocks enrollment.
-          </p>
+    <Card padding="none" className="flex h-full flex-col overflow-hidden">
+      <CourseThumb src={course.thumbnail} className="aspect-video" />
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          {level && <Badge>{level}</Badge>}
+          {state === "enrolled" && <Badge tone="primary">Enrolled</Badge>}
+          {state === "locked" && (
+            <Badge tone="warning" icon={<Lock className="size-3" />}>
+              Locked
+            </Badge>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="text"
-            placeholder="Search courses..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="admin-input !py-1.5 min-w-[200px] text-sm"
-          />
-          <div className="flex items-center gap-2">
-            <select
-              className="admin-input !py-1.5 min-w-[140px]"
-              value={selectedLevel}
-              onChange={(e) => setSelectedLevel(e.target.value)}
-            >
-              <option value="all">All Levels</option>
-              {levels.map((l) => (
-                <option key={l._id} value={l._id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
+
+        <h2 className="mt-3 text-base font-semibold leading-snug text-foreground">
+          <Link href={`/courses/${course._id}`} className="hover:text-primary">
+            {course.title}
+          </Link>
+        </h2>
+        {course.description && <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{course.description}</p>}
+
+        {state === "locked" && missingSkills.length > 0 && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            <span className="font-medium text-warning">Needs</span> {missingSkills.map((skill) => skill.name).join(", ")}
+          </p>
+        )}
+
+        <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+          <span className="text-sm font-semibold text-foreground">{formatPrice(course.price)}</span>
+          {state === "enrolled" ? (
+            <ButtonLink href={`/learn/${course._id}`} size="sm">
+              Continue
+            </ButtonLink>
+          ) : state === "locked" ? (
+            <Button size="sm" variant="secondary" icon={<Route />} onClick={onUnlock}>
+              How to unlock
+            </Button>
+          ) : (
+            <ButtonLink href={`/courses/${course._id}`} size="sm" variant="secondary">
+              View course
+            </ButtonLink>
+          )}
         </div>
       </div>
-
-      {loading ? (
-        <div className="flex items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="p-12 border border-slate-800/60 bg-slate-900/60 rounded-3xl flex flex-col items-center justify-center text-center">
-          <h3 className="text-slate-300 font-bold mb-2 text-lg">No courses found</h3>
-          <p className="text-slate-500 max-w-md text-sm">
-            We couldn&apos;t find any courses matching your search criteria.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredItems.map(({ course, locked, missingSkills }) => {
-            const isEnrolled = enrolledCourseIds.has(course._id);
-            const levelName =
-              typeof course.levelId === "object" && course.levelId !== null
-                ? (course.levelId as any).name
-                : "Level";
-
-            return (
-              <div
-                key={course._id}
-                className={`bg-slate-900/80 border rounded-2xl overflow-hidden hover:shadow-xl transition-all flex flex-col group ${
-                  locked
-                    ? "border-slate-800/60 opacity-95 hover:border-amber-500/30"
-                    : "border-slate-800/80 hover:border-slate-700 hover:shadow-brand-500/5"
-                }`}
-              >
-                {/* Thumbnail & Badges */}
-                <div className="relative aspect-video bg-slate-800 w-full overflow-hidden">
-                  {course.thumbnail ? (
-                    <img
-                      src={course.thumbnail}
-                      alt={course.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-600">
-                      <svg className="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M2 17l10 5 10-5" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M2 12l10 5 10-5" />
-                      </svg>
-                    </div>
-                  )}
-
-                  {/* Level Badge */}
-                  <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-900/80 backdrop-blur-md text-[10px] font-bold tracking-wider uppercase text-white border border-white/10">
-                    {levelName}
-                  </div>
-
-                  {/* Status Badges */}
-                  {isEnrolled ? (
-                    <div className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-brand-500 text-[10px] font-bold tracking-wider uppercase text-white shadow-lg shadow-brand-500/20">
-                      Enrolled
-                    </div>
-                  ) : locked ? (
-                    <div className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-amber-500/90 backdrop-blur-md text-[10px] font-bold tracking-wider uppercase text-slate-950 shadow-lg shadow-amber-500/20 flex items-center gap-1">
-                      <span>🔒</span> Locked
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Content */}
-                <div className="p-5 flex flex-col flex-1 justify-between">
-                  <div>
-                    <h3 className="font-bold text-white text-lg leading-snug line-clamp-2 mb-2 group-hover:text-brand-400 transition-colors">
-                      <Link href={`/courses/${course._id}`}>
-                        {course.title}
-                      </Link>
-                    </h3>
-                    <p className="text-sm text-slate-400 line-clamp-2 mb-4">
-                      {course.description || "Learn new skills with this comprehensive course."}
-                    </p>
-
-                    {/* Missing Skills Warning */}
-                    {locked && missingSkills.length > 0 && (
-                      <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                        <p className="text-[11px] font-bold text-amber-300 uppercase tracking-wider mb-1.5 flex items-center gap-1">
-                          <span>⚠️</span> Missing Prerequisites ({missingSkills.length}):
-                        </p>
-                        <div className="flex flex-wrap gap-1">
-                          {missingSkills.map((s) => (
-                            <span
-                              key={s._id}
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-200 border border-amber-500/30"
-                            >
-                              {s.name}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* CTAs */}
-                  <div className="mt-auto pt-2 space-y-2">
-                    {isEnrolled ? (
-                      <Link
-                        href={`/learn/${course._id}`}
-                        className="block w-full py-2.5 text-center bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold rounded-xl transition-colors"
-                      >
-                        Continue Learning
-                      </Link>
-                    ) : locked ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedLockedCourse({ id: course._id, title: course.title })}
-                          className="flex-1 py-2.5 text-center bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5"
-                        >
-                          <span>🗺️</span> Unlock Pathway
-                        </button>
-                        <Link
-                          href={`/courses/${course._id}`}
-                          className="px-4 py-2.5 text-center bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl transition-colors"
-                        >
-                          Details
-                        </Link>
-                      </div>
-                    ) : (
-                      <Link
-                        href={`/courses/${course._id}`}
-                        className="block w-full py-2.5 text-center bg-brand-600 hover:bg-brand-500 text-white text-sm font-bold rounded-xl transition-colors shadow-md shadow-brand-500/20"
-                      >
-                        View Course Details
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Interactive Prerequisite Pathway Modal */}
-      {selectedLockedCourse && (
-        <PrerequisiteChainModal
-          courseId={selectedLockedCourse.id}
-          courseTitle={selectedLockedCourse.title}
-          isOpen={true}
-          onClose={() => setSelectedLockedCourse(null)}
-        />
-      )}
-    </div>
+    </Card>
   );
 }

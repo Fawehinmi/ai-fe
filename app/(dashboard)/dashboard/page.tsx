@@ -1,214 +1,181 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getMyEnrollments, getMyPayments, type Enrollment, type Payment } from "@/lib/api/student";
+import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
 import StreakCard from "@/components/StreakCard";
+import { CourseThumb } from "@/components/courses/CourseThumb";
+import { ButtonLink, Card, EmptyState, ErrorState, PageHeader, PageLoader, Progress } from "@/components/ui";
+import { BookOpen, CheckCircle } from "@/components/ui/icons";
+import { getMyEnrollments, type Enrollment } from "@/lib/api/student";
+
+type CourseSummary = { _id: string; title?: string; description?: string; thumbnail?: string };
+
+function courseOf(enrollment: Enrollment): CourseSummary {
+  const course = enrollment.courseId;
+  return typeof course === "object" && course !== null ? course : { _id: course };
+}
 
 export default function DashboardPage() {
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: session } = useSession();
+  const [enrollments, setEnrollments] = useState<Enrollment[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    loadAll();
+  const load = useCallback(async () => {
+    try {
+      setEnrollments(await getMyEnrollments());
+    } catch {
+      setFailed(true);
+    }
   }, []);
 
-  async function loadAll() {
-    try {
-      const [enrollData, payData] = await Promise.all([
-        getMyEnrollments(),
-        getMyPayments().catch(() => []),
-      ]);
-      setEnrollments(enrollData);
-      setPayments(payData);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  if (loading) {
+  const firstName = session?.user?.name?.trim().split(/\s+/)[0];
+  const header = <PageHeader title={firstName ? `Welcome back, ${firstName}` : "Welcome back"} description="Pick up where you left off." />;
+
+  if (failed) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-600 border-t-brand-500 animate-spin" />
-      </div>
+      <>
+        {header}
+        <Card>
+          <ErrorState
+            title="Your courses didn't load"
+            onRetry={() => {
+              setFailed(false);
+              load();
+            }}
+          />
+        </Card>
+      </>
     );
   }
 
-  const activeEnrollments = enrollments.filter(e => e.status === 'ACTIVE');
-  const completedEnrollments = enrollments.filter(e => e.status === 'COMPLETED');
+  if (!enrollments) {
+    return (
+      <>
+        {header}
+        <PageLoader />
+      </>
+    );
+  }
+
+  const active = enrollments.filter((enrollment) => enrollment.status === "ACTIVE");
+  const completed = enrollments.filter((enrollment) => enrollment.status === "COMPLETED");
+  const [resume, ...inProgress] = active;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 animate-fade-in pb-16">
-      <div>
-        <h1 className="text-2xl font-bold text-white tracking-tight">Welcome back!</h1>
-        <p className="text-slate-400 mt-1">Ready to continue your learning journey?</p>
-      </div>
+    <>
+      {header}
 
-      {/* Daily Login Streak Card */}
-      <StreakCard />
-
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-white">Continue Learning</h2>
-          {activeEnrollments.length > 0 && (
-            <Link href="/courses" className="text-sm font-semibold text-brand-400 hover:text-brand-300">
-              Browse more courses &rarr;
-            </Link>
-          )}
-        </div>
-
-        {activeEnrollments.length === 0 ? (
-          <div className="p-8 border border-slate-800/60 bg-slate-900/60 rounded-2xl flex flex-col items-center justify-center text-center">
-            <svg className="w-12 h-12 text-slate-700 mb-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
-            <h3 className="text-slate-300 font-bold mb-2">No active courses</h3>
-            <p className="text-sm text-slate-500 mb-4 max-w-sm">You haven't enrolled in any courses yet. Explore our catalog to get started!</p>
-            <Link href="/courses" className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold transition-colors">
-              Browse Catalog
-            </Link>
-          </div>
+      <div className="space-y-6">
+        {resume ? (
+          <ResumeCard enrollment={resume} />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {activeEnrollments.map((enr) => {
-              const course = enr.courseId as any;
-              return (
-                <div key={enr._id} className="p-5 border border-slate-800/60 bg-slate-900/60 rounded-2xl flex flex-col hover:border-slate-700 transition-colors">
-                  <div className="flex items-start gap-4 mb-4">
-                    {course.thumbnail ? (
-                      <img src={course.thumbnail} alt={course.title} className="w-20 h-16 object-cover rounded-lg border border-slate-700/50" />
-                    ) : (
-                      <div className="w-20 h-16 rounded-lg bg-slate-800/80 flex items-center justify-center text-slate-600">
-                        <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-                          <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-base font-bold text-white truncate">{course.title}</h3>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{course.description || "No description provided."}</p>
-                    </div>
-                  </div>
-                  
-                  <div className="mt-auto space-y-2">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-slate-400">Progress</span>
-                      <span className="text-brand-400">{enr.progressPercentage}%</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-                      <div className="h-full bg-brand-500 rounded-full transition-all duration-500" style={{ width: `${enr.progressPercentage}%` }} />
-                    </div>
-                    <Link href={`/learn/${course._id}`} className="block mt-4 text-center w-full py-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold rounded-xl transition-colors">
-                      Resume Learning
-                    </Link>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+          <Card>
+            <EmptyState
+              icon={<BookOpen className="size-5" />}
+              title={completed.length > 0 ? "Ready for your next course?" : "You haven't started a course yet"}
+              description="Find a course that matches your skills and start your first lesson."
+              action={<ButtonLink href="/courses">Browse courses</ButtonLink>}
+            />
+          </Card>
         )}
+        <StreakCard />
       </div>
 
-      {completedEnrollments.length > 0 && (
-        <div className="space-y-4 pt-8">
-          <h2 className="text-lg font-bold text-white">Completed Courses</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {completedEnrollments.map((enr) => {
-              const course = enr.courseId as any;
-              return (
-                <div key={enr._id} className="p-4 border border-slate-800/60 bg-slate-900/60 rounded-2xl flex flex-col opacity-80 hover:opacity-100 transition-opacity">
-                  <h3 className="text-sm font-bold text-white truncate mb-2">{course.title}</h3>
-                  <div className="flex items-center gap-2 mt-auto">
-                    <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-md">100% Completed</span>
-                    <Link href={`/courses/${course._id}`} className="text-xs text-slate-400 hover:text-white underline ml-auto">
-                      View Course
-                    </Link>
-                  </div>
-                </div>
-              )
-            })}
+      {inProgress.length > 0 && (
+        <section className="mt-10" aria-labelledby="in-progress-heading">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="in-progress-heading" className="text-lg font-semibold text-foreground">
+              Also in progress
+            </h2>
+            <ButtonLink href="/courses" variant="ghost" size="sm">
+              Browse courses
+            </ButtonLink>
           </div>
-        </div>
+          <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {inProgress.map((enrollment) => (
+              <li key={enrollment._id}>
+                <CourseProgressCard enrollment={enrollment} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      {/* Payment History */}
-      <div className="space-y-4 pt-8 border-t border-slate-800/60">
-        <div className="flex items-center gap-3">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-            <svg className="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
-              <line x1="1" y1="10" x2="23" y2="10" />
-            </svg>
-          </div>
-          <h2 className="text-lg font-bold text-white">Payment History</h2>
-        </div>
-
-        {payments.length === 0 ? (
-          <div className="p-6 border border-slate-800/60 bg-slate-900/40 rounded-2xl text-center">
-            <p className="text-sm text-slate-500">No payments yet. Paid course purchases will appear here.</p>
-          </div>
-        ) : (
-          <div className="border border-slate-800/60 bg-slate-900/40 rounded-2xl overflow-hidden">
-            {/* Table header */}
-            <div className="grid grid-cols-12 gap-4 px-5 py-3 border-b border-slate-800/60 bg-slate-900/60">
-              <span className="col-span-5 text-[10px] font-bold uppercase tracking-widest text-slate-500">Course</span>
-              <span className="col-span-3 text-[10px] font-bold uppercase tracking-widest text-slate-500">Reference</span>
-              <span className="col-span-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 text-right">Amount</span>
-              <span className="col-span-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 text-right">Date</span>
-            </div>
-
-            {/* Table rows */}
-            <div className="divide-y divide-slate-800/60">
-              {payments.map((payment) => {
-                const course = typeof payment.courseId === 'object' ? payment.courseId : null;
-                const date = new Date(payment.createdAt).toLocaleDateString('en-GB', {
-                  day: '2-digit', month: 'short', year: 'numeric',
-                });
-
+      {completed.length > 0 && (
+        <section className="mt-10" aria-labelledby="completed-heading">
+          <h2 id="completed-heading" className="text-lg font-semibold text-foreground">
+            Completed
+          </h2>
+          <Card padding="none" className="mt-4">
+            <ul className="divide-y divide-border">
+              {completed.map((enrollment) => {
+                const course = courseOf(enrollment);
                 return (
-                  <div key={payment._id} className="grid grid-cols-12 gap-4 px-5 py-4 items-center hover:bg-slate-800/20 transition-colors">
-                    <div className="col-span-5 flex items-center gap-3 min-w-0">
-                      {course?.thumbnail ? (
-                        <img src={course.thumbnail} alt={course.title} className="w-8 h-8 rounded-md object-cover shrink-0 border border-slate-700/50" />
-                      ) : (
-                        <div className="w-8 h-8 rounded-md bg-slate-800 shrink-0 flex items-center justify-center text-slate-600">
-                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-                            <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                          </svg>
-                        </div>
-                      )}
-                      <span className="text-sm font-semibold text-white truncate">
-                        {course?.title ?? 'Course'}
-                      </span>
-                    </div>
-
-                    <div className="col-span-3 min-w-0">
-                      <span className="text-xs font-mono text-slate-400 truncate block" title={payment.reference}>
-                        {payment.reference.length > 16 ? `${payment.reference.slice(0, 16)}…` : payment.reference}
-                      </span>
-                    </div>
-
-                    <div className="col-span-2 text-right">
-                      <span className="text-sm font-bold text-emerald-400">
-                        ₦{payment.amount.toLocaleString()}
-                      </span>
-                    </div>
-
-                    <div className="col-span-2 text-right">
-                      <span className="text-xs text-slate-500">{date}</span>
-                    </div>
-                  </div>
+                  <li key={enrollment._id} className="flex items-center gap-3 px-5 py-3.5">
+                    <CheckCircle className="size-5 text-success" />
+                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">{course.title ?? "Course"}</span>
+                    <ButtonLink href={`/courses/${course._id}`} variant="ghost" size="sm">
+                      View course
+                    </ButtonLink>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
+          </Card>
+        </section>
+      )}
+    </>
+  );
+}
+
+function ResumeCard({ enrollment }: { enrollment: Enrollment }) {
+  const course = courseOf(enrollment);
+  const progress = enrollment.progressPercentage ?? 0;
+
+  return (
+    <Card padding="none" className="overflow-hidden">
+      <div className="grid sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+        <CourseThumb src={course.thumbnail} className="aspect-video sm:aspect-auto sm:h-full" />
+        <div className="flex flex-col p-5 sm:p-6">
+          <p className="text-sm text-muted-foreground">Continue learning</p>
+          <h2 className="mt-1 text-lg font-semibold text-foreground">{course.title ?? "Your course"}</h2>
+          {course.description && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{course.description}</p>}
+          <div className="mt-5 flex items-center gap-3">
+            <Progress value={progress} label="Course progress" />
+            <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{progress}%</span>
           </div>
-        )}
+          <div className="mt-5">
+            <ButtonLink href={`/learn/${course._id}`}>Resume course</ButtonLink>
+          </div>
+        </div>
       </div>
-    </div>
+    </Card>
+  );
+}
+
+function CourseProgressCard({ enrollment }: { enrollment: Enrollment }) {
+  const course = courseOf(enrollment);
+  const progress = enrollment.progressPercentage ?? 0;
+
+  return (
+    <Card padding="none" className="flex h-full flex-col overflow-hidden">
+      <CourseThumb src={course.thumbnail} className="aspect-video" />
+      <div className="flex flex-1 flex-col p-4">
+        <h3 className="font-semibold leading-snug text-foreground">
+          <Link href={`/learn/${course._id}`} className="hover:text-primary">
+            {course.title ?? "Course"}
+          </Link>
+        </h3>
+        <div className="mt-auto flex items-center gap-3 pt-4">
+          <Progress value={progress} label={`${course.title ?? "Course"} progress`} />
+          <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{progress}%</span>
+        </div>
+      </div>
+    </Card>
   );
 }

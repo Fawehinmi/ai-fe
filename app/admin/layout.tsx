@@ -1,162 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BookOpenIcon } from "@/components/AuthIcons";
-import { signOut } from "next-auth/react";
+import type { ReactNode } from "react";
+import { AppShell, type NavItem } from "@/components/layout/AppShell";
+import { BarChart, BookOpen, CreditCard, LayoutGrid, Target } from "@/components/ui/icons";
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+const nav: NavItem[] = [
+  { href: "/admin", label: "Overview", icon: LayoutGrid, exact: true },
+  { href: "/admin/courses", label: "Courses", icon: BookOpen, matches: ["/admin/lessons"] },
+  { href: "/admin/skills", label: "Skills", icon: Target },
+  { href: "/admin/levels", label: "Levels", icon: BarChart },
+  { href: "/admin/payments", label: "Payments", icon: CreditCard },
+];
+
+export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="adm-root">
-      {/* Sidebar */}
-      <aside className="adm-sidebar">
-        {/* Brand */}
-        <div className="adm-brand">
-          <div className="adm-logo">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-            </svg>
-          </div>
-          <div className="adm-brand-text">
-            <span className="adm-brand-name">
-              AI<span style={{ color: "#155EEF" }}>-BBI</span>
-            </span>
-            <p className="adm-brand-sub">Admin Panel</p>
-          </div>
-        </div>
-
-        {/* Nav */}
-        <nav className="adm-nav">
-          <NavLink href="/admin" icon={<DashboardIcon />} exact>
-            Dashboard
-          </NavLink>
-          <NavLink href="/admin/skills" icon={<SkillsIcon />}>
-            Skills
-          </NavLink>
-          <NavLink href="/admin/levels" icon={<LevelsIcon />}>
-            Levels
-          </NavLink>
-          <NavLink href="/admin/courses" icon={<CoursesIcon />}>
-            Courses
-          </NavLink>
-          <NavLink href="/admin/payments" icon={<PaymentsIcon />}>
-            Payments
-          </NavLink>
-        </nav>
-
-        <div className="adm-logout-wrap">
-          <button onClick={() => signOut({ callbackUrl: '/signin' })} className="adm-logout">
-            <LogOutIcon />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Main */}
-      <div className="adm-main">
-        {/* Top bar */}
-        <header className="adm-header">
-          <div className="adm-header-left">
-            <span className="adm-header-title">Admin Dashboard</span>
-          </div>
-          <div className="adm-header-right">
-            <div className="adm-avatar">A</div>
-          </div>
-        </header>
-
-        <main className="adm-content">{children}</main>
-      </div>
-    </div>
-  );
-}
-
-function NavLink({
-  href,
-  icon,
-  children,
-  exact = false,
-}: {
-  href: string;
-  icon: React.ReactNode;
-  children: React.ReactNode;
-  exact?: boolean;
-}) {
-  const pathname = usePathname();
-  const isActive = exact ? pathname === href : pathname.startsWith(href);
-
-  return (
-    <Link href={href} className={`adm-nav-link ${isActive ? "active" : ""}`}>
-      <span className="adm-nav-icon">{icon}</span>
-      <span className="adm-nav-label">{children}</span>
-    </Link>
-  );
-}
-
-function DashboardIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
-      <rect x="3" y="3" width="7" height="7" rx="1" />
-      <rect x="14" y="3" width="7" height="7" rx="1" />
-      <rect x="3" y="14" width="7" height="7" rx="1" />
-      <rect x="14" y="14" width="7" height="7" rx="1" />
-    </svg>
-  );
-}
-
-function LevelsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
-      <path d="M3 6h18M3 12h18M3 18h18" />
-    </svg>
-  );
-}
-
-function CoursesIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
-      <path d="M12 2L2 7l10 5 10-5-10-5z" />
-      <path d="M2 17l10 5 10-5" />
-      <path d="M2 12l10 5 10-5" />
-    </svg>
-  );
-}
-
-function QuestionsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
-      <circle cx="12" cy="17" r=".5" fill="currentColor" />
-    </svg>
-  );
-}
-
-
-function LogOutIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-      <polyline points="16 17 21 12 16 7"></polyline>
-      <line x1="21" y1="12" x2="9" y2="12"></line>
-    </svg>
-  );
-}
-
-function SkillsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
-      <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-      <circle cx="12" cy="12" r="4" />
-    </svg>
-  );
-}
-
-function PaymentsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <path d="M2 10h20" />
-    </svg>
+    <AppShell nav={nav} homeHref="/admin" areaLabel="Admin">
+      {children}
+    </AppShell>
   );
 }
