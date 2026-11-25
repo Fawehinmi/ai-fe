@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { SelectInput } from "@/components/ui/SelectInput";
 import { TextArea } from "@/components/ui/TextArea";
-import { errorMessageFor, jsonBody, request } from "@/lib/api/http";
+import { jsonBody, request } from "@/lib/api/http";
 
 const TOPICS = [
   { value: "programmes", label: "A programme or cohort" },
@@ -34,7 +34,7 @@ export function ContactForm() {
       await request("/api/public/enquiries", jsonBody({ name, email, phone, topic, message, website }), "Your message wasn't sent.");
       setSent(true);
     } catch (problem) {
-      setError(errorMessageFor(problem, "Your message wasn't sent. Try again, or reach us on WhatsApp."));
+      setError(problem instanceof Error ? problem.message : "Your message wasn't sent. Try again, or reach us on WhatsApp.");
     } finally {
       setSending(false);
     }
