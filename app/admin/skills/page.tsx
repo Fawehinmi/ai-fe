@@ -300,12 +300,20 @@ export default function AdminSkillsPage() {
 
               <div className="mt-4 pt-3 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500">
                 <span>ID: {skill._id.slice(-6)}</span>
-                <Link
-                  href="/admin/skills/relationships"
-                  className="text-brand-400 hover:text-brand-300 font-semibold"
-                >
-                  Configure Hierarchy &rarr;
-                </Link>
+                <div className="flex items-center gap-3">
+                  <Link
+                    href={`/admin/skills/${skill._id}/questions`}
+                    className="text-emerald-400 hover:text-emerald-300 font-semibold"
+                  >
+                    Pre-Test Questions &rarr;
+                  </Link>
+                  <Link
+                    href="/admin/skills/relationships"
+                    className="text-brand-400 hover:text-brand-300 font-semibold"
+                  >
+                    Configure Hierarchy &rarr;
+                  </Link>
+                </div>
               </div>
             </div>
           ))}

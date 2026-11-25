@@ -21,6 +21,7 @@ import {
   createAssessment,
   type Assessment,
 } from "@/lib/api/assessments";
+import QuizQuestionEditor from "@/components/QuizQuestionEditor";
 
 export default function LessonEditorPage() {
   const { lessonId } = useParams() as { lessonId: string };
@@ -361,30 +362,39 @@ export default function LessonEditorPage() {
             </button>
           </form>
 
-          {/* Assessment */}
-          <div className="p-5 bg-slate-900/60 border border-slate-800/60 rounded-2xl">
-            <h2 className="text-base font-bold text-white mb-1">Assessment</h2>
-            <p className="text-xs text-slate-500 mb-4">Quiz at end of lesson</p>
-
-            {assessment ? (
-              <div className="space-y-3">
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-bold text-white">{assessment.title}</p>
-                    <p className="text-xs text-slate-400 capitalize">{assessment.type} · Pass {assessment.passMark}%</p>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-lg">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 text-center">Question management coming soon</p>
+          {/* Assessment / Quiz */}
+          <div className="bg-slate-900/60 border border-slate-800/60 rounded-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-800/60 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-white">Quiz</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Shown to students after lesson content</p>
               </div>
-            ) : (
-              <button
-                onClick={handleEnableAssessment}
-                className="w-full py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-white text-sm font-semibold transition-colors"
-              >
-                + Add Quiz
-              </button>
-            )}
+              {assessment && (
+                <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-1 rounded-lg">
+                  Active
+                </span>
+              )}
+            </div>
+
+            <div className="p-5">
+              {assessment ? (
+                <QuizQuestionEditor
+                  lessonId={lessonId}
+                  assessmentId={assessment._id}
+                  onDelete={() => setAssessment(null)}
+                />
+              ) : (
+                <button
+                  onClick={handleEnableAssessment}
+                  className="w-full py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+                  </svg>
+                  Add Quiz to this Lesson
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Lesson meta */}

@@ -3,21 +3,25 @@
 import { useEffect, useState, use } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import dynamic from 'next/dynamic';
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 
-const MDViewer = dynamic(() => import("@uiw/react-md-editor").then(mod => mod.default.Markdown), {
-  ssr: false,
-});
-import { 
-  getStudentCourse, 
-  getMyEnrollment, 
+const MDViewer = dynamic(
+  () => import("@uiw/react-md-editor").then((mod) => mod.default.Markdown),
+  { ssr: false }
+);
+
+import QuizPlayer from "@/components/QuizPlayer";
+
+import {
+  getStudentCourse,
+  getMyEnrollment,
   getStudentCourseSections,
   getStudentSectionLessons,
   markLessonComplete,
   verifyEnrollment,
-  type Course, 
-  type Enrollment 
+  type Course,
+  type Enrollment,
 } from "@/lib/api/student";
 
 export default function LearnPage({ params }: { params: Promise<{ courseId: string }> }) {
@@ -29,11 +33,13 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [sections, setSections] = useState<any[]>([]);
   const [lessonsMap, setLessonsMap] = useState<Record<string, any[]>>({});
-  
+
   const [activeLesson, setActiveLesson] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [marking, setMarking] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  // Track which lessons the student just passed the quiz on (session-only, refreshing re-checks)
+  const [quizPassedFor, setQuizPassedFor] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const reference = searchParams.get("reference") || searchParams.get("trxref");
@@ -49,7 +55,6 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
     try {
       await verifyEnrollment(courseId, reference);
       toast.success("Payment confirmed! Welcome to the course.");
-      // Clean URL then load course data
       router.replace(`/learn/${courseId}`);
       await loadData();
     } catch (err: any) {
@@ -66,7 +71,7 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
       const [cData, enrData, secData] = await Promise.all([
         getStudentCourse(courseId),
         getMyEnrollment(courseId),
-        getStudentCourseSections(courseId)
+        getStudentCourseSections(courseId),
       ]);
 
       if (!enrData) {
@@ -79,26 +84,17 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
       setEnrollment(enrData);
       setSections(secData);
 
-      let firstLesson: any = null;
-
       if (secData.length > 0) {
-        const lPromises = secData.map(s => getStudentSectionLessons(s._id).catch(() => []));
+        const lPromises = secData.map((s) =>
+          getStudentSectionLessons(s._id).catch(() => [])
+        );
         const lResults = await Promise.all(lPromises);
         const lMap: Record<string, any[]> = {};
         secData.forEach((s, i) => {
           lMap[s._id] = lResults[i];
-          if (!firstLesson && lResults[i].length > 0) {
-            firstLesson = lResults[i][0];
-          }
         });
         setLessonsMap(lMap);
       }
-
-      // Do not automatically select the first lesson
-      // User must explicitly select a lesson to watch it
-      // if (firstLesson) {
-      //   setActiveLesson(firstLesson);
-      // }
     } catch (err) {
       console.error(err);
       toast.error("Failed to load learning environment");
@@ -109,28 +105,32 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
 
   function getNextLesson(): any | null {
     if (!activeLesson) return null;
-    
     for (let sIdx = 0; sIdx < sections.length; sIdx++) {
       const section = sections[sIdx];
       const lessons = lessonsMap[section._id] || [];
-      const lIdx = lessons.findIndex(l => l._id === activeLesson._id);
-      
+      const lIdx = lessons.findIndex((l) => l._id === activeLesson._id);
       if (lIdx !== -1) {
-        if (lIdx < lessons.length - 1) {
-          return lessons[lIdx + 1];
-        } else {
-          for (let nextSIdx = sIdx + 1; nextSIdx < sections.length; nextSIdx++) {
-            const nextSection = sections[nextSIdx];
-            const nextLessons = lessonsMap[nextSection._id] || [];
-            if (nextLessons.length > 0) {
-              return nextLessons[0];
-            }
-          }
-          return null;
+        if (lIdx < lessons.length - 1) return lessons[lIdx + 1];
+        for (let nextSIdx = sIdx + 1; nextSIdx < sections.length; nextSIdx++) {
+          const nextLessons = lessonsMap[sections[nextSIdx]._id] || [];
+          if (nextLessons.length > 0) return nextLessons[0];
         }
+        return null;
       }
     }
     return null;
+  }
+
+  /**
+   * A lesson is "quiz-gated" when:
+   * - It has an assessmentId
+   * - It hasn't been completed yet
+   * - The quiz hasn't been passed in this session
+   */
+  function isQuizGated(lesson: any): boolean {
+    if (!lesson?.assessmentId) return false;
+    if ((enrollment?.completedLessons || []).includes(lesson._id)) return false;
+    return !quizPassedFor.has(lesson._id);
   }
 
   async function handleMarkComplete() {
@@ -140,16 +140,17 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
       const updated = await markLessonComplete(courseId, activeLesson._id);
       setEnrollment(updated);
       toast.success("Lesson completed!");
-
       const nextLesson = getNextLesson();
-      if (nextLesson) {
-        setActiveLesson(nextLesson);
-      }
-    } catch (err) {
+      if (nextLesson) setActiveLesson(nextLesson);
+    } catch {
       toast.error("Failed to update progress");
     } finally {
       setMarking(false);
     }
+  }
+
+  function handleQuizPassed(lessonId: string) {
+    setQuizPassedFor((prev) => new Set([...prev, lessonId]));
   }
 
   if (verifying) {
@@ -169,15 +170,13 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
     );
   }
 
-  if (!course || !enrollment) {
-    return null; // Will redirect in loadData
-  }
+  if (!course || !enrollment) return null;
 
   const completedIds = new Set(enrollment.completedLessons || []);
 
   return (
     <div className="h-[calc(100vh-8rem)] flex flex-col lg:flex-row gap-6">
-      {/* Syllabus Sidebar */}
+      {/* ── Syllabus Sidebar ─────────────────────────────────────── */}
       <div className="w-full lg:w-80 shrink-0 flex flex-col bg-slate-900/60 border border-slate-800/80 rounded-2xl overflow-hidden h-full">
         <div className="p-5 border-b border-slate-800/80 bg-slate-900/80">
           <h2 className="font-bold text-white text-lg line-clamp-1">{course.title}</h2>
@@ -187,7 +186,10 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
               <span className="text-brand-400">{enrollment.progressPercentage}%</span>
             </div>
             <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-              <div className="h-full bg-brand-500 rounded-full transition-all duration-500" style={{ width: `${enrollment.progressPercentage}%` }} />
+              <div
+                className="h-full bg-brand-500 rounded-full transition-all duration-500"
+                style={{ width: `${enrollment.progressPercentage}%` }}
+              />
             </div>
           </div>
         </div>
@@ -200,9 +202,10 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                 <h3 className="px-2 py-1.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
                   Section {sIdx + 1}: {section.title}
                 </h3>
-                {lessons.map(lesson => {
+                {lessons.map((lesson) => {
                   const isCompleted = completedIds.has(lesson._id);
                   const isActive = activeLesson?._id === lesson._id;
+                  const hasQuiz = !!lesson.assessmentId;
 
                   return (
                     <button
@@ -229,8 +232,8 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                         <div className={`text-sm font-semibold truncate ${isActive ? "text-brand-300" : ""}`}>
                           {lesson.title}
                         </div>
-                        <div className="text-[10px] uppercase tracking-wider mt-1 opacity-70 flex items-center gap-1">
-                          {lesson.contentType === 'video' ? (
+                        <div className="text-[10px] uppercase tracking-wider mt-1 opacity-70 flex items-center gap-1.5">
+                          {lesson.contentType === "video" ? (
                             <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                               <path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                               <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -241,6 +244,9 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                             </svg>
                           )}
                           {lesson.contentType}
+                          {hasQuiz && (
+                            <span className="text-brand-400 font-bold">· Quiz</span>
+                          )}
                         </div>
                       </div>
                     </button>
@@ -252,7 +258,7 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
         </div>
       </div>
 
-      {/* Main Learning Content */}
+      {/* ── Main Content ─────────────────────────────────────────── */}
       <div className="flex-1 bg-slate-900/40 border border-slate-800/60 rounded-2xl overflow-hidden flex flex-col min-w-0 h-full">
         {activeLesson ? (
           <>
@@ -261,24 +267,33 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                 {activeLesson.title}
               </h1>
 
-              {activeLesson.contentType === 'video' && activeLesson.videoUrl && (
+              {/* Video */}
+              {activeLesson.contentType === "video" && activeLesson.videoUrl && (
                 <div className="aspect-video w-full bg-black rounded-xl overflow-hidden mb-8 border border-slate-800/80 shadow-2xl">
-                  <video 
-                    src={activeLesson.videoUrl} 
-                    controls 
+                  <video
+                    src={activeLesson.videoUrl}
+                    controls
                     className="w-full h-full"
                     controlsList="nodownload"
                   />
                 </div>
               )}
 
+              {/* Text / Markdown */}
               {activeLesson.textContent && (
-                <div className="prose prose-invert prose-slate max-w-none prose-headings:text-white prose-p:text-slate-300 prose-a:text-brand-400 hover:prose-a:text-brand-300 bg-transparent p-0" data-color-mode="dark">
-                  <MDViewer source={activeLesson.textContent} style={{ backgroundColor: 'transparent' }} />
+                <div
+                  className="prose prose-invert prose-slate max-w-none prose-headings:text-white prose-p:text-slate-300 prose-a:text-brand-400 hover:prose-a:text-brand-300 bg-transparent p-0"
+                  data-color-mode="dark"
+                >
+                  <MDViewer
+                    source={activeLesson.textContent}
+                    style={{ backgroundColor: "transparent" }}
+                  />
                 </div>
               )}
 
-              {activeLesson.contentType === 'file' && activeLesson.fileUrl && (
+              {/* File download */}
+              {activeLesson.contentType === "file" && activeLesson.fileUrl && (
                 <div className="mt-8 p-6 border border-slate-800/80 bg-slate-900/60 rounded-xl flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-xl bg-brand-500/10 text-brand-400 flex items-center justify-center">
@@ -291,7 +306,7 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                       <p className="text-xs text-slate-400 mt-0.5">Supplemental material for this lesson</p>
                     </div>
                   </div>
-                  <a 
+                  <a
                     href={activeLesson.fileUrl}
                     download
                     target="_blank"
@@ -303,9 +318,21 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                 </div>
               )}
 
+              {/* ── Quiz Player ───────────────────────────────────── */}
+              {activeLesson.assessmentId && (
+                <QuizPlayer
+                  key={activeLesson.assessmentId}
+                  assessmentId={activeLesson.assessmentId}
+                  onPassed={
+                    !completedIds.has(activeLesson._id)
+                      ? () => handleQuizPassed(activeLesson._id)
+                      : undefined
+                  }
+                />
+              )}
             </div>
-            
-            {/* Completion Bar */}
+
+            {/* ── Completion bar ───────────────────────────────────── */}
             <div className="p-6 border-t border-slate-800/80 bg-slate-900/90 flex justify-between items-center shrink-0">
               <div className="text-sm text-slate-400">
                 {completedIds.has(activeLesson._id) ? (
@@ -315,12 +342,19 @@ export default function LearnPage({ params }: { params: Promise<{ courseId: stri
                     </svg>
                     Lesson Completed
                   </span>
+                ) : isQuizGated(activeLesson) ? (
+                  <span className="flex items-center gap-1.5 text-amber-400 text-xs font-medium">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                      <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                    Pass the quiz above to complete this lesson
+                  </span>
                 ) : (
                   <span>Ready to move on?</span>
                 )}
               </div>
-              
-              {!completedIds.has(activeLesson._id) && (
+
+              {!completedIds.has(activeLesson._id) && !isQuizGated(activeLesson) && (
                 <button
                   onClick={handleMarkComplete}
                   disabled={marking}
