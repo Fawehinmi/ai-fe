@@ -194,3 +194,19 @@ export const MessageSquare = makeIcon(
   </>,
   "MessageSquare"
 );
+
+export const Globe = makeIcon(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5S9.6 5.8 12 3.5z" />
+  </>,
+  "Globe"
+);
+
+export const Inbox = makeIcon(
+  <>
+    <path d="M4 13.5 6.5 5h11l2.5 8.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
+    <path d="M4 13.5h4.5l1 2h5l1-2H20" />
+  </>,
+  "Inbox"
+);

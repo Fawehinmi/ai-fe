@@ -1,0 +1,237 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ButtonLink } from "@/components/ui";
+import { AdmissionSteps } from "@/components/site/AdmissionSteps";
+import { CohortList } from "@/components/site/CohortList";
+import { LearningPath } from "@/components/site/LearningPath";
+import { getHome, getSite, naira, whatsappLink, type HomeData } from "@/lib/site-data";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await getSite();
+  const name = site?.institute.instituteName || "AI-BBI";
+  const description = site?.content.hero.intro || "Practical AI education in Lagos and online.";
+  return {
+    title: `${name}: learn AI from the ground up`,
+    description,
+    openGraph: { title: `${name}: learn AI from the ground up`, description, type: "website" },
+  };
+}
+
+function Comparison({ home }: { home: HomeData }) {
+  const { prices, featured } = home;
+  const columns = [
+    prices.shortCourseFrom !== null || home.shortCourses.length
+      ? {
+          key: "course",
+          title: "One course",
+          price: prices.shortCourseFrom !== null ? `From ${naira(prices.shortCourseFrom)}` : "Free courses available",
+          pace: "Your own",
+          classes: "No",
+          marking: "Automatic quizzes",
+          certificate: "Course certificate",
+          bestFor: "Learning one specific skill",
+        }
+      : null,
+    prices.selfPaced !== null
+      ? {
+          key: "self",
+          title: "Self-paced programme",
+          price: `${naira(prices.selfPaced)} for ${featured?.accessMonths ?? 12} months`,
+          pace: "Your own",
+          classes: "No",
+          marking: "Classmates review your projects",
+          certificate: "Programme certificate",
+          bestFor: "Learning around a busy job",
+        }
+      : null,
+    prices.cohort
+      ? {
+          key: "cohort",
+          title: "Cohort programme",
+          price: prices.cohort.instalmentCount > 1 ? `${naira(prices.cohort.price)}, in up to ${prices.cohort.instalmentCount} parts` : naira(prices.cohort.price),
+          pace: "Week by week, together",
+          classes: "Yes, weekly",
+          marking: "Your instructors",
+          certificate: "Programme certificate",
+          bestFor: "Structure, support and a group to learn with",
+        }
+      : null,
+  ].filter(Boolean) as { key: string; title: string; price: string; pace: string; classes: string; marking: string; certificate: string; bestFor: string }[];
+
+  if (columns.length < 2) return null;
+  const rows: { label: string; field: keyof (typeof columns)[number] }[] = [
+    { label: "Price", field: "price" },
+    { label: "Pace", field: "pace" },
+    { label: "Live classes", field: "classes" },
+    { label: "Work marked by", field: "marking" },
+    { label: "Certificate", field: "certificate" },
+    { label: "Best for", field: "bestFor" },
+  ];
+
+  return (
+    <section aria-labelledby="ways" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <h2 id="ways" className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        Three ways to learn
+      </h2>
+      <p className="mt-2 max-w-2xl text-muted-foreground">Pick the one that fits your time and budget. You can move from self-paced to a cohort later, and what you paid counts.</p>
+      <div className="mt-8 overflow-x-auto rounded-md border border-border bg-surface">
+        <table className="w-full min-w-[40rem] text-left text-sm">
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className="w-40 px-4 py-4 font-medium text-muted-foreground">
+                <span className="sr-only">Compare</span>
+              </th>
+              {columns.map((column) => (
+                <th key={column.key} scope="col" className="px-4 py-4 text-base font-semibold text-foreground">
+                  {column.title}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((row) => (
+              <tr key={row.label}>
+                <th scope="row" className="px-4 py-3.5 font-medium text-muted-foreground">
+                  {row.label}
+                </th>
+                {columns.map((column) => (
+                  <td key={column.key} className={`px-4 py-3.5 ${row.field === "price" ? "font-semibold text-foreground" : "text-foreground"}`}>
+                    {column[row.field]}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export default async function HomePage() {
+  const [home, site] = await Promise.all([getHome(), getSite()]);
+  const hero = site?.content.hero;
+  const featured = home?.featured ?? null;
+  const freeCourse = home?.shortCourses.find((course) => course.price === 0) ?? null;
+  const whatsapp = whatsappLink(site?.institute.whatsapp);
+
+  return (
+    <>
+      <section className="mx-auto max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pt-20">
+        <h1 className="max-w-4xl text-4xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+          {hero?.headline || "Learn AI from the ground up."}
+        </h1>
+        {hero?.intro && <p className="mt-6 max-w-2xl text-lg text-muted-foreground">{hero.intro}</p>}
+        <div className="mt-8 flex flex-wrap gap-3">
+          {featured && <ButtonLink href={`/programmes/${featured.slug}`}>See {featured.title}</ButtonLink>}
+          {freeCourse ? (
+            <ButtonLink href={`/short-courses/${freeCourse._id}`} variant="secondary">
+              Start a free course
+            </ButtonLink>
+          ) : (
+            <ButtonLink href="/short-courses" variant="secondary">
+              Browse short courses
+            </ButtonLink>
+          )}
+        </div>
+        {featured?.path && <LearningPath levels={featured.path} />}
+      </section>
+
+      {home && <Comparison home={home} />}
+
+      {home && home.cohorts.length > 0 && (
+        <section aria-labelledby="cohorts" className="bg-foreground text-background">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+            <h2 id="cohorts" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Next cohorts
+            </h2>
+            <p className="mt-2 max-w-2xl text-background/70">Places are limited, so each cohort can get real attention from its instructors.</p>
+            <div className="mt-8">
+              <CohortList cohorts={home.cohorts} inverse />
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section aria-labelledby="admission" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <h2 id="admission" className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            How joining a cohort works
+          </h2>
+          <Link href="/admissions" className="text-sm font-medium text-primary underline underline-offset-2">
+            Read the details
+          </Link>
+        </div>
+        <AdmissionSteps />
+      </section>
+
+      {home && (home.programmes.length > 0 || home.shortCourses.length > 0) && (
+        <section aria-labelledby="start" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+          <h2 id="start" className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Where to start
+          </h2>
+          <div className="mt-8 grid gap-10 lg:grid-cols-2">
+            {home.programmes.length > 0 && (
+              <div>
+                <h3 className="mb-3 font-semibold text-foreground">Programmes</h3>
+                <ul className="divide-y divide-border border-y border-border">
+                  {home.programmes.map((programme) => (
+                    <li key={programme.slug}>
+                      <Link href={`/programmes/${programme.slug}`} className="group block py-4">
+                        <span className="block font-medium text-foreground group-hover:text-primary">{programme.title}</span>
+                        <span className="mt-0.5 block text-sm text-muted-foreground">{programme.summary}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {[programme.duration, programme.levels ? `${programme.levels} level${programme.levels === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ")}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {home.shortCourses.length > 0 && (
+              <div>
+                <h3 className="mb-3 font-semibold text-foreground">Short courses</h3>
+                <ul className="divide-y divide-border border-y border-border">
+                  {home.shortCourses.map((course) => (
+                    <li key={course._id}>
+                      <Link href={`/short-courses/${course._id}`} className="group flex items-start justify-between gap-4 py-4">
+                        <span className="min-w-0">
+                          <span className="block font-medium text-foreground group-hover:text-primary">{course.title}</span>
+                          <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{course.description}</span>
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold text-foreground">{course.price ? naira(course.price) : "Free"}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/short-courses" className="mt-3 inline-block text-sm font-medium text-primary underline underline-offset-2">
+                  All short courses
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="border-t border-border bg-surface">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between">
+          <div>
+            <p className="text-xl font-semibold text-foreground">Not sure where to start?</p>
+            <p className="mt-1 text-muted-foreground">Tell us what you want to do with AI and we&apos;ll point you to the right course.</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {whatsapp && (
+              <ButtonLink href={whatsapp} target="_blank" rel="noreferrer">
+                Chat on WhatsApp
+              </ButtonLink>
+            )}
+            <ButtonLink href="/contact" variant="secondary">
+              Send a message
+            </ButtonLink>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}

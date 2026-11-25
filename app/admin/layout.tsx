@@ -8,7 +8,9 @@ import {
   CalendarDays,
   ClipboardCheck,
   Flag,
+  Globe,
   GraduationCap,
+  Inbox,
   Layers,
   ListChecks,
   Megaphone,
@@ -21,10 +23,10 @@ import {
 } from "@/components/ui/icons-extra";
 import { hasRole, rolesOf, ROLES, staffAreaLabel, staffHomeFor, type Role } from "@/lib/roles";
 
-/** Each item lists the roles that see it. Super admins see everything. */
 const STAFF_NAV: (NavItem & { roles: Role[] })[] = [
   { href: "/admin", label: "Overview", icon: BarChart, exact: true, roles: [ROLES.ADMIN] },
   { href: "/admin/applications", label: "Applications", icon: ClipboardCheck, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
+  { href: "/admin/enquiries", label: "Enquiries", icon: Inbox, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/learners", label: "Learners", icon: UserCheck, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/programmes", label: "Programmes", icon: GraduationCap, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
   { href: "/admin/cohorts", label: "Cohorts", icon: CalendarDays, roles: [ROLES.ADMIN, ROLES.COORDINATOR] },
@@ -39,15 +41,14 @@ const STAFF_NAV: (NavItem & { roles: Role[] })[] = [
   { href: "/admin/levels", label: "Difficulty", icon: Layers, roles: [ROLES.ADMIN] },
   { href: "/admin/users", label: "People", icon: Users, roles: [ROLES.ADMIN] },
   { href: "/admin/payments", label: "Payments", icon: CreditCard, roles: [ROLES.ADMIN] },
+  { href: "/admin/website", label: "Website", icon: Globe, roles: [ROLES.ADMIN] },
   { href: "/admin/settings", label: "Settings", icon: Settings, roles: [ROLES.ADMIN] },
 ];
 
 export default function StaffLayout({ children }: { children: ReactNode }) {
   const { data: session } = useSession();
   const roles = rolesOf(session);
-
   const nav: NavItem[] = STAFF_NAV.filter((item) => hasRole(roles, ...item.roles)).map(({ roles: _roles, ...item }) => item);
-
   return (
     <AppShell nav={nav} homeHref={staffHomeFor(roles)} areaLabel={roles.length ? staffAreaLabel(roles) : undefined}>
       {children}
