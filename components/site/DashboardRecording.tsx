@@ -62,7 +62,7 @@ export function DashboardRecording() {
   }
 
   return (
-    <figure>
+    <div>
       <div className="relative aspect-[13/24] overflow-hidden rounded-xl border border-border-strong/60 bg-background shadow-[0_24px_48px_-28px_rgb(20_20_21/0.25)] sm:aspect-[16/10]">
         {FIRST_FRAMES.map(({ image, show }) => (
           <Image key={image.src} src={image} alt="" fetchPriority="high" sizes="(min-width: 1152px) 1104px, 100vw" className={cn("absolute inset-0 size-full object-cover", show)} />
@@ -82,12 +82,11 @@ export function DashboardRecording() {
           className={cn("absolute inset-0 size-full object-cover", started ? "opacity-100" : "opacity-0")}
         />
       </div>
-      <figcaption className="mt-3 flex items-center justify-between gap-4 text-sm text-muted-foreground">
-        The learner dashboard, recorded with a sample account.
+      <div className="mt-3 flex justify-end text-sm">
         <button type="button" onClick={toggle} className="-my-1 shrink-0 rounded-sm px-1 py-2 font-medium text-foreground underline-offset-4 hover:underline">
           {playing ? "Pause" : "Play"}
         </button>
-      </figcaption>
-    </figure>
+      </div>
+    </div>
   );
 }
