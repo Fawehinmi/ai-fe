@@ -10,7 +10,7 @@ gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
 
 /**
  * Motion for the home page. Mark elements instead of writing animations:
- *   data-hero="title | text | photo"   plays once on load (start state in globals.css)
+ *   data-hero="title | text | recording" plays once on load (start state in globals.css)
  *   data-reveal                        rises into place when scrolled to
  *   data-stagger                       its children follow each other in
  *   data-photo                         opens like a page being turned over
@@ -28,15 +28,16 @@ export function LandingMotion({ children }: { children: ReactNode }) {
         const title = root.current?.querySelector("[data-hero=title]");
         const late = !title || getComputedStyle(title).visibility === "visible";
         gsap.set("[data-hero]", { visibility: "visible", animation: "none" });
-        gsap.fromTo("[data-hero=photo] img", { scale: 1.06 }, { scale: 1, duration: 1.8, ease: "power3.out" });
         if (!late) {
           SplitText.create(title, {
             type: "lines",
+            ignore: "span",
             mask: "lines",
             autoSplit: true,
             onSplit: (split) => gsap.from(split.lines, { yPercent: 105, duration: 0.9, stagger: 0.09, delay: 0.1, ease: "power3.out", onComplete: () => split.revert() }),
           });
           gsap.from("[data-hero=text]", { y: 16, autoAlpha: 0, duration: 0.7, stagger: 0.1, delay: 0.5, ease: "power3.out" });
+          gsap.from("[data-hero=recording]", { y: 96, autoAlpha: 0, duration: 1.1, delay: 0.5, ease: "power3.out" });
         }
 
         gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((element) => {

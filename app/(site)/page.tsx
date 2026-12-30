@@ -1,16 +1,17 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ButtonLink, buttonClasses } from "@/components/ui";
 import { AdmissionSteps } from "@/components/site/AdmissionSteps";
 import { CohortList } from "@/components/site/CohortList";
+import { DashboardRecording } from "@/components/site/DashboardRecording";
 import { FirstModel } from "@/components/site/FirstModel";
 import { LandingMotion } from "@/components/site/LandingMotion";
 import { LearningPath } from "@/components/site/LearningPath";
 import { getHome, getSite, naira, whatsappLink, type HomeData } from "@/lib/site-data";
 import groupPhoto from "@/public/images/home/group-at-laptop.webp";
 import lagosPhoto from "@/public/images/home/lagos.webp";
-import studyingPhoto from "@/public/images/home/studying.webp";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
@@ -129,6 +130,22 @@ function Comparison({ home }: { home: HomeData }) {
   );
 }
 
+/** No full stop, and no line that ends on a small joining word. */
+function headline(text: string): ReactNode[] {
+  return text
+    .replace(/\.$/, "")
+    .split(/(\b(?:to|of|in|and|for|with) \S+)/)
+    .map((part, index) =>
+      index % 2 ? (
+        <span key={index} className="whitespace-nowrap">
+          {part}
+        </span>
+      ) : (
+        part
+      )
+    );
+}
+
 export default async function HomePage() {
   const [home, site] = await Promise.all([getHome(), getSite()]);
   const hero = site?.content.hero;
@@ -138,44 +155,38 @@ export default async function HomePage() {
 
   return (
     <LandingMotion>
-      {/* The words sit on the bare wall of the photo, so from lg up they keep dark ink in both themes. */}
-      <section className="relative overflow-hidden lg:h-[clamp(38rem,calc(100dvh-4rem),54rem)]">
-        <div className="relative z-10 mx-auto max-w-6xl px-4 pb-10 pt-10 sm:px-6 lg:pb-0 lg:pt-12 xl:pt-16">
-          <h1 data-hero="title" className="max-w-[36rem] text-[2rem] font-medium leading-[1.15] tracking-[-0.01em] sm:text-4xl text-foreground lg:text-[2.75rem] lg:tracking-[-0.02em] lg:text-[#1b1a1f] xl:text-[3.5rem]">
-            {(hero?.headline || "Learn AI from the ground up").replace(/\.$/, "")}
+      <section className="overflow-hidden border-b border-border bg-surface">
+        <div className="mx-auto max-w-6xl px-4 pb-10 pt-8 sm:px-6 lg:pb-12 lg:pt-12">
+          <h1 data-hero="title" className="text-wrap text-[2rem] font-medium leading-[1.2] tracking-[-0.01em] text-foreground sm:text-[2.75rem] lg:text-balance lg:tracking-[-0.02em] xl:text-[3.5rem] xl:leading-16">
+            {headline(hero?.headline || "Learn AI from the ground up")}
           </h1>
-          {hero?.intro && (
-            <p data-hero="text" className="mt-6 max-w-[26rem] text-lg leading-7 text-muted-foreground lg:text-[#3d383a]">
-              {hero.intro}
-            </p>
-          )}
-          <div data-hero="text" className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-            {featured && (
-              <ButtonLink href={`/programmes/${featured.slug}`} size="lg">
-                See the programme
-              </ButtonLink>
+          <div className="mt-4 flex flex-col gap-6 lg:mt-6 lg:flex-row lg:items-end lg:justify-between lg:gap-16">
+            {hero?.intro && (
+              <p data-hero="text" className="max-w-xl text-pretty leading-[1.625rem] text-muted-foreground sm:text-lg sm:leading-7">
+                {hero.intro}
+              </p>
             )}
-            <Link
-              href={freeCourse ? `/short-courses/${freeCourse._id}` : "/short-courses"}
-              className={
-                featured
-                  ? "rounded-sm font-medium text-foreground underline decoration-current/40 underline-offset-4 transition-colors hover:decoration-current lg:text-[#1b1a1f]"
-                  : buttonClasses({ size: "lg" })
-              }
-            >
-              {freeCourse ? "Start a free course" : "Browse short courses"}
-            </Link>
+            <div data-hero="text" className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3">
+              {featured && (
+                <ButtonLink href={`/programmes/${featured.slug}`} size="lg">
+                  See the programme
+                </ButtonLink>
+              )}
+              <Link
+                href={freeCourse ? `/short-courses/${freeCourse._id}` : "/short-courses"}
+                className={
+                  featured
+                    ? "rounded-sm py-2 font-medium text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-foreground"
+                    : buttonClasses({ size: "lg" })
+                }
+              >
+                {freeCourse ? "Start a free course" : "Browse short courses"}
+              </Link>
+            </div>
           </div>
-        </div>
-        <div data-hero="photo" className="aspect-[5/4] overflow-hidden sm:aspect-[16/9] lg:absolute lg:inset-0 lg:aspect-auto">
-          <Image
-            src={studyingPhoto}
-            alt="A woman in a cream headscarf writes in a notebook beside her laptop"
-            preload
-            placeholder="blur"
-            sizes="(min-width: 1024px) 100vw, 155vw"
-            className="size-full object-cover object-right-bottom"
-          />
+          <div data-hero="recording" className="mt-8 lg:mt-10">
+            <DashboardRecording />
+          </div>
         </div>
       </section>
 

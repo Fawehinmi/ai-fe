@@ -398,12 +398,10 @@ body .md-editor .w-md-editor-toolbar {
 /* Home page opening. LandingMotion takes over from here; the words show by themselves if it never loads. */
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   [data-hero="title"],
-  [data-hero="text"] {
+  [data-hero="text"],
+  [data-hero="recording"] {
     visibility: hidden;
     animation: hero-failsafe 0s 1.5s forwards;
-  }
-  [data-hero="photo"] img {
-    transform: scale(1.06);
   }
 }
 @keyframes hero-failsafe {
