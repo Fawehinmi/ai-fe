@@ -16,7 +16,7 @@ import lagosPhoto from "@/public/images/home/lagos.webp";
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
   const name = site?.institute.instituteName || "AI-BBI";
-  const description = site?.content.hero.intro || "Practical AI education in Lagos and online.";
+  const description = site?.content.hero.intro || "Practical AI education.";
   return {
     title: `${name}: learn AI from the ground up`,
     description,

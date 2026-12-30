@@ -18,7 +18,7 @@ export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
   final_exam: "Final exam",
   assignment: "Assignment",
   coding: "Coding assignment",
-  lab_report: "Lab report",
+  lab_report: "Practical report",
   project: "Project",
 };
 

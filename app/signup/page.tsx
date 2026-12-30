@@ -10,7 +10,6 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthDone, CodeStep } from "@/components/auth/CodeStep";
 import { AuthDivider, SocialButtons } from "@/components/auth/SocialButtons";
 import { Alert, Button, Field, Input, Spinner, useErrorDialog } from "@/components/ui";
-import { Mail, Share, UserIcon } from "@/components/ui/icons";
 import { siteConfig } from "@/lib/site-config";
 
 type Step = "details" | "code" | "done";
@@ -104,8 +103,8 @@ function SignUpContent() {
     <AuthShell>
       {step === "details" && (
         <div className="animate-fade-in">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Create your account</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">Free to join. We&apos;ll email you a code to confirm it&apos;s you.</p>
+          <h1 className="text-[1.75rem] font-semibold leading-tight text-foreground">Create your account</h1>
+          <p className="mt-2 text-muted-foreground">Free to join. We&apos;ll email you a code to confirm.</p>
 
           {referralFromLink && (
             <Alert tone="success" className="mt-6">
@@ -125,8 +124,9 @@ function SignUpContent() {
                 id="name"
                 autoComplete="name"
                 required
+                pattern=".*\S.*"
+                title="Enter your name"
                 size="lg"
-                icon={<UserIcon className="size-[18px]" />}
                 placeholder="Ada Okafor"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
@@ -140,7 +140,6 @@ function SignUpContent() {
                 autoComplete="email"
                 required
                 size="lg"
-                icon={<Mail className="size-[18px]" />}
                 placeholder="you@example.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -151,22 +150,21 @@ function SignUpContent() {
               <Input
                 id="referral"
                 size="lg"
-                icon={<Share className="size-[18px]" />}
                 placeholder="A3F9C1B2"
                 maxLength={12}
                 value={referralCode}
                 onChange={(event) => setReferralCode(event.target.value.toUpperCase())}
                 disabled={sending}
-                className="font-mono tracking-widest"
+                className="uppercase tabular-nums"
               />
             </Field>
-            <Button type="submit" size="lg" fullWidth loading={sending} disabled={!name.trim() || !email.trim()}>
+            <Button type="submit" size="lg" fullWidth loading={sending}>
               Create account
             </Button>
           </form>
 
           {(termsUrl || privacyUrl) && (
-            <p className="mt-4 text-xs text-muted-foreground">
+            <p className="mt-4 text-sm text-muted-foreground">
               By creating an account you agree to the{" "}
               {termsUrl && (
                 <Link href={termsUrl} className="underline underline-offset-2 hover:text-foreground">
@@ -185,7 +183,7 @@ function SignUpContent() {
 
           <p className="mt-8 text-sm text-muted-foreground">
             Already have an account?{" "}
-            <Link href="/signin" className="font-medium text-primary hover:underline">
+            <Link href="/signin" className="font-medium text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-foreground">
               Sign in
             </Link>
           </p>

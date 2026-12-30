@@ -4,9 +4,8 @@ import { useRef, type ReactNode } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { SplitText } from "gsap/SplitText";
 
-gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
+gsap.registerPlugin(useGSAP, ScrollTrigger);
 
 /**
  * Motion for the home page. Mark elements instead of writing animations:
@@ -29,15 +28,10 @@ export function LandingMotion({ children }: { children: ReactNode }) {
         const late = !title || getComputedStyle(title).visibility === "visible";
         gsap.set("[data-hero]", { visibility: "visible", animation: "none" });
         if (!late) {
-          SplitText.create(title, {
-            type: "lines",
-            ignore: "span",
-            mask: "lines",
-            autoSplit: true,
-            onSplit: (split) => gsap.from(split.lines, { yPercent: 105, duration: 0.9, stagger: 0.09, delay: 0.1, ease: "power3.out", onComplete: () => split.revert() }),
-          });
-          gsap.from("[data-hero=text]", { y: 16, autoAlpha: 0, duration: 0.7, stagger: 0.1, delay: 0.5, ease: "power3.out" });
-          gsap.from("[data-hero=recording]", { y: 96, autoAlpha: 0, duration: 1.1, delay: 0.5, ease: "power3.out" });
+          // The headline moves as one piece: its words are never taken apart, so no line can go missing
+          gsap.from(title, { y: 24, autoAlpha: 0, duration: 0.8, delay: 0.1, ease: "power3.out" });
+          gsap.from("[data-hero=text]", { y: 16, autoAlpha: 0, duration: 0.7, stagger: 0.1, delay: 0.25, ease: "power3.out" });
+          gsap.from("[data-hero=recording]", { y: 96, autoAlpha: 0, duration: 1.1, delay: 0.4, ease: "power3.out" });
         }
 
         gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((element) => {

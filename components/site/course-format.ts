@@ -4,7 +4,7 @@ export const LESSON_TYPES: Record<string, string> = {
   pdf: "PDF notes",
   slides: "Slides",
   coding: "Coding exercise",
-  lab: "Lab",
+  lab: "Practical",
   link: "External link",
   project: "Project brief",
   file: "File",

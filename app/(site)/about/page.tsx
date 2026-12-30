@@ -5,7 +5,7 @@ import { getSite } from "@/lib/site-data";
 
 export const metadata: Metadata = {
   title: "About AI-BBI",
-  description: "Why AI-BBI exists, how we teach, and our lab in Lekki, Lagos.",
+  description: "Why AI-BBI exists and how we teach.",
 };
 
 export default async function AboutPage() {

@@ -60,7 +60,7 @@ export function NewActivityDialog({ sections, defaultSectionId, onClose }: { sec
         </fieldset>
 
         <Field label="Title" htmlFor="activity-title">
-          <Input id="activity-title" required placeholder="Week 3 lab: blinking LED with Arduino" value={title} onChange={(event) => setTitle(event.target.value)} />
+          <Input id="activity-title" required placeholder="Week 3 practical: blinking LED with Arduino" value={title} onChange={(event) => setTitle(event.target.value)} />
         </Field>
 
         <Field label="Module" htmlFor="activity-section">

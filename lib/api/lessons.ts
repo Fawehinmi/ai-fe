@@ -8,7 +8,7 @@ export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
   pdf: "PDF notes",
   slides: "Slides",
   coding: "Coding exercise",
-  lab: "Lab manual",
+  lab: "Practical guide",
   link: "External link",
   project: "Project brief",
   file: "File",
@@ -20,7 +20,7 @@ export const CONTENT_TYPE_DESCRIPTIONS: Record<ContentType, string> = {
   pdf: "Lecture notes as a PDF that learners read in the page or download.",
   slides: "A slide deck as a PDF or PowerPoint file.",
   coding: "Instructions, a starter notebook or Colab link, and a solution learners can reveal.",
-  lab: "Instructions for a hardware lab, with the lab manual to download.",
+  lab: "Instructions for a hands-on practical, with a guide to download.",
   link: "Send learners to a resource on another website.",
   project: "A project brief. Submissions and grading come with assessments.",
   file: "A file to download.",
@@ -36,7 +36,7 @@ export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
   code: "Code",
   notes: "Notes",
   slides: "Slides",
-  lab_manual: "Lab manual",
+  lab_manual: "Practical guide",
   other: "File",
 };
 

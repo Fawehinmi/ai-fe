@@ -168,7 +168,7 @@ export function ClassSessionDialog({
         )}
         {mode !== "online" && (
           <Field label="Venue" htmlFor="class-venue">
-            <Input id="class-venue" placeholder="Lab 2, 14 Admiralty Way, Lekki" value={venue} onChange={(event) => setVenue(event.target.value)} />
+            <Input id="class-venue" placeholder="Room and address" value={venue} onChange={(event) => setVenue(event.target.value)} />
           </Field>
         )}
 

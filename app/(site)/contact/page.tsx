@@ -5,7 +5,7 @@ import { getSite, whatsappLink } from "@/lib/site-data";
 
 export const metadata: Metadata = {
   title: "Contact AI-BBI",
-  description: "Call, chat on WhatsApp, visit our lab in Lekki, or send us a message.",
+  description: "Call, chat on WhatsApp, or send us a message.",
 };
 
 export default async function ContactPage() {

@@ -1,8 +1,6 @@
 import { ButtonLink } from "@/components/ui";
 import { longDate, naira, type PublicCohort } from "@/lib/site-data";
 
-const MODES: Record<string, string> = { online: "Online", hybrid: "Online and at the lab", physical: "At the lab" };
-
 function fee(cohort: PublicCohort): string {
   if (!cohort.price) return "Free";
   if (cohort.instalmentCount > 1) return `${naira(cohort.price)}, in up to ${cohort.instalmentCount} parts`;
@@ -18,7 +16,7 @@ export function CohortList({ cohorts }: { cohorts: PublicCohort[] }) {
           <div className="min-w-0">
             <p className="font-medium text-foreground">{cohort.programme.title}</p>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              {cohort.name} cohort, {MODES[cohort.mode] ?? cohort.mode}
+              {cohort.name} cohort
             </p>
           </div>
           <div className="text-sm">

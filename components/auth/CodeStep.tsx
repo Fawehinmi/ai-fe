@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import OTPInput from "@/components/OTPInput";
 import { Spinner } from "@/components/ui";
-import { CheckCircle, ChevronLeft } from "@/components/ui/icons";
+import { ChevronLeft } from "@/components/ui/icons";
 
 const RESEND_SECONDS = 60;
 
@@ -49,8 +49,8 @@ export function CodeStep({ email, title, verifying, hasError, attempt, onSubmit,
         Use a different email
       </button>
 
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
-      <p className="mt-1.5 text-sm text-muted-foreground">
+      <h1 className="text-[1.75rem] font-semibold leading-tight text-foreground">{title}</h1>
+      <p className="mt-2 text-muted-foreground">
         Enter the 6-digit code we sent to <span className="font-medium text-foreground">{email}</span>.
       </p>
 
@@ -64,7 +64,7 @@ export function CodeStep({ email, title, verifying, hasError, attempt, onSubmit,
         ) : (
           <>
             Didn&apos;t get it?{" "}
-            <button type="button" onClick={resend} disabled={resending} className="font-medium text-primary hover:underline disabled:opacity-50">
+            <button type="button" onClick={resend} disabled={resending} className="font-medium text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-foreground disabled:opacity-50">
               {resending ? "Sending" : "Send a new code"}
             </button>
           </>
@@ -77,11 +77,8 @@ export function CodeStep({ email, title, verifying, hasError, attempt, onSubmit,
 export function AuthDone({ title, message }: { title: string; message: string }) {
   return (
     <div role="status" className="flex animate-fade-in flex-col items-start">
-      <span className="grid size-12 place-items-center rounded-full bg-success-soft text-success">
-        <CheckCircle className="size-6" />
-      </span>
-      <h1 className="mt-5 text-xl font-semibold tracking-tight text-foreground">{title}</h1>
-      <p className="mt-1.5 flex items-center gap-2 text-sm text-muted-foreground">
+      <h1 className="text-[1.75rem] font-semibold leading-tight text-foreground">{title}</h1>
+      <p className="mt-2 flex items-center gap-2 text-muted-foreground">
         <Spinner />
         {message}
       </p>

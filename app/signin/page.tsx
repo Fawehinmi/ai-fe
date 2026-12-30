@@ -10,7 +10,6 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthDone, CodeStep } from "@/components/auth/CodeStep";
 import { AuthDivider, SocialButtons } from "@/components/auth/SocialButtons";
 import { Alert, Button, Field, Input, Spinner, useErrorDialog } from "@/components/ui";
-import { Mail } from "@/components/ui/icons";
 import { homePathFor, safeCallbackUrl } from "@/lib/routes";
 import { siteConfig } from "@/lib/site-config";
 
@@ -105,8 +104,8 @@ function SignInContent() {
     <AuthShell>
       {step === "email" && (
         <div className="animate-fade-in">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Sign in</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">Pick up where you left off.</p>
+          <h1 className="text-[1.75rem] font-semibold leading-tight text-foreground">Sign in</h1>
+          <p className="mt-2 text-muted-foreground">Pick up where you left off.</p>
 
           {sessionExpired && !authError && (
             <Alert tone="info" className="mt-6">
@@ -133,21 +132,20 @@ function SignInContent() {
                 autoComplete="email"
                 required
                 size="lg"
-                icon={<Mail className="size-[18px]" />}
                 placeholder="you@example.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 disabled={sending}
               />
             </Field>
-            <Button type="submit" size="lg" fullWidth loading={sending} disabled={!email.trim()}>
+            <Button type="submit" size="lg" fullWidth loading={sending}>
               Email me a sign-in code
             </Button>
           </form>
 
           <p className="mt-8 text-sm text-muted-foreground">
             New to {siteConfig.name}?{" "}
-            <Link href="/signup" className="font-medium text-primary hover:underline">
+            <Link href="/signup" className="font-medium text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-foreground">
               Create an account
             </Link>
           </p>

@@ -265,7 +265,7 @@ function ContentEditor({ lesson, onSaved }: { lesson: Lesson; onSaved: (lesson: 
 
         {usesFile && (
           <section aria-label="File" className="space-y-3">
-            <p className="text-sm font-medium text-foreground">{type === "lab" ? "Lab manual (optional)" : CONTENT_TYPE_LABELS[type]}</p>
+            <p className="text-sm font-medium text-foreground">{type === "lab" ? "Practical guide (optional)" : CONTENT_TYPE_LABELS[type]}</p>
             {lesson.fileUrl ? (
               <div className="flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2.5">
                 <a href={lesson.fileUrl} target="_blank" rel="noreferrer" className="min-w-0 flex-1 break-words text-sm text-foreground hover:text-primary">

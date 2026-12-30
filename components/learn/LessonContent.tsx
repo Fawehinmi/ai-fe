@@ -95,8 +95,8 @@ export function LessonContent({ lesson }: { lesson: Lesson }) {
 
       {lesson.contentType === "lab" && lesson.fileUrl && (
         <div className="space-y-2">
-          <h2 className="text-base font-semibold text-foreground">Lab manual</h2>
-          <FileFrame url={lesson.fileUrl} title={`${lesson.title} lab manual`} name={lesson.fileName} />
+          <h2 className="text-base font-semibold text-foreground">Practical guide</h2>
+          <FileFrame url={lesson.fileUrl} title={`${lesson.title} practical guide`} name={lesson.fileName} />
         </div>
       )}
 
