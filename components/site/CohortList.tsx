@@ -31,7 +31,7 @@ export function CohortList({ cohorts }: { cohorts: PublicCohort[] }) {
               </p>
             )}
           </div>
-          <ButtonLink href={`/programmes/${cohort.programme.slug}`} variant="secondary" aria-label={`Apply to ${cohort.programme.title}, ${cohort.name} cohort`}>
+          <ButtonLink href={`/programmes/${cohort.programme.slug}`} variant="outline" aria-label={`Apply to ${cohort.programme.title}, ${cohort.name} cohort`}>
             Apply
           </ButtonLink>
         </li>

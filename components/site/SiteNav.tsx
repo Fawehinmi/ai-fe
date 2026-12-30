@@ -47,7 +47,7 @@ export function SiteNav({ account }: { account: { href: string; label: string } 
             <Link href="/signin" className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
               Sign in
             </Link>
-            <ButtonLink href="/programmes" variant="secondary">
+            <ButtonLink href="/programmes" variant="soft">
               Apply
             </ButtonLink>
           </>

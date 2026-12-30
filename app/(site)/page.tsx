@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { ButtonLink, buttonClasses } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { AdmissionSteps } from "@/components/site/AdmissionSteps";
 import { CohortList } from "@/components/site/CohortList";
 import { DashboardRecording } from "@/components/site/DashboardRecording";
@@ -156,35 +156,29 @@ export default async function HomePage() {
   return (
     <LandingMotion>
       <section className="overflow-hidden border-b border-border bg-surface">
-        <div className="mx-auto max-w-6xl px-4 pb-10 pt-8 sm:px-6 lg:pb-12 lg:pt-12">
-          <h1 data-hero="title" className="text-wrap text-[2rem] font-medium leading-[1.2] tracking-[-0.01em] text-foreground sm:text-[2.75rem] lg:text-balance lg:tracking-[-0.02em] xl:text-[3.5rem] xl:leading-16">
-            {headline(hero?.headline || "Learn AI from the ground up")}
-          </h1>
-          <div className="mt-4 flex flex-col gap-6 lg:mt-6 lg:flex-row lg:items-end lg:justify-between lg:gap-16">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-10 pt-10 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-10 lg:py-16 xl:grid-cols-[30rem_minmax(0,1fr)] xl:py-20">
+          {/* The space below lines the words up with the recording, not with its caption */}
+          <div className="lg:pb-10">
+            <h1 data-hero="title" className="text-wrap text-[2.25rem] font-semibold leading-[1.15] tracking-[-0.02em] text-foreground sm:text-5xl lg:text-[2.25rem] xl:text-[2.5rem]">
+              {headline(hero?.headline || "Learn AI from the ground up")}
+            </h1>
             {hero?.intro && (
-              <p data-hero="text" className="max-w-xl text-pretty leading-[1.625rem] text-muted-foreground sm:text-lg sm:leading-7">
+              <p data-hero="text" className="mt-5 max-w-xl text-pretty text-lg leading-7 text-muted-foreground lg:mt-6">
                 {hero.intro}
               </p>
             )}
-            <div data-hero="text" className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3">
+            <div data-hero="text" className="mt-7 lg:mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               {featured && (
-                <ButtonLink href={`/programmes/${featured.slug}`} size="lg">
+                <ButtonLink href={`/programmes/${featured.slug}`} size="xl">
                   See the programme
                 </ButtonLink>
               )}
-              <Link
-                href={freeCourse ? `/short-courses/${freeCourse._id}` : "/short-courses"}
-                className={
-                  featured
-                    ? "rounded-sm py-2 font-medium text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-foreground"
-                    : buttonClasses({ size: "lg" })
-                }
-              >
+              <ButtonLink href={freeCourse ? `/short-courses/${freeCourse._id}` : "/short-courses"} size="xl" variant={featured ? "outline" : "primary"}>
                 {freeCourse ? "Start a free course" : "Browse short courses"}
-              </Link>
+              </ButtonLink>
             </div>
           </div>
-          <div data-hero="recording" className="mt-8 lg:mt-10">
+          <div data-hero="recording">
             <DashboardRecording />
           </div>
         </div>
