@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Badge, Button, ButtonLink, Card, useErrorDialog } from "@/components/ui";
 import { LEARNING_MODE_LABELS, type LearningMode } from "@/lib/api/cohorts";
 import { goToCheckout, startSelfPaced } from "@/lib/api/programme-enrollments";
+import { isStaff, rolesOf } from "@/lib/roles";
 import type { ProgrammeIntakes } from "@/lib/public-types";
 import { formatDate, formatMoney } from "@/lib/utils";
 
@@ -18,6 +19,7 @@ interface JoinProgrammePanelProps {
 export function JoinProgrammePanel({ programme, intakes }: JoinProgrammePanelProps) {
   const router = useRouter();
   const { data: session } = useSession();
+  const staff = isStaff(rolesOf(session));
   const showError = useErrorDialog();
   const [starting, setStarting] = useState(false);
 
@@ -63,9 +65,11 @@ export function JoinProgrammePanel({ programme, intakes }: JoinProgrammePanelPro
             Every course in the programme, at your own pace, for {selfPaced.accessMonths} month{selfPaced.accessMonths === 1 ? "" : "s"}.
             {selfPaced.renewalPrice > 0 ? ` Renew afterwards for ${formatMoney(selfPaced.renewalPrice)}.` : ""}
           </p>
-          <Button className="mt-4" fullWidth loading={starting} onClick={startOnMyOwn}>
-            {session ? "Start self-paced" : "Sign in to start"}
-          </Button>
+          {!staff && (
+            <Button className="mt-4" fullWidth loading={starting} onClick={startOnMyOwn}>
+              {session ? "Start self-paced" : "Sign in to start"}
+            </Button>
+          )}
         </Card>
       )}
 
@@ -100,18 +104,20 @@ export function JoinProgrammePanel({ programme, intakes }: JoinProgrammePanelPro
                   {cohort.applicationDeadline && (
                     <p className="mt-1 text-sm text-muted-foreground">Apply by {formatDate(cohort.applicationDeadline)}</p>
                   )}
-                  <ButtonLink
-                    className="mt-3"
-                    fullWidth
-                    variant={selfPaced.open ? "secondary" : "primary"}
-                    href={
-                      session
-                        ? `/apply/${cohort._id}?programme=${encodeURIComponent(programme.slug)}`
-                        : `/signin?callbackUrl=${encodeURIComponent(`/apply/${cohort._id}?programme=${programme.slug}`)}`
-                    }
-                  >
-                    {full ? "Apply for the waiting list" : "Apply"}
-                  </ButtonLink>
+                  {!staff && (
+                    <ButtonLink
+                      className="mt-3"
+                      fullWidth
+                      variant={selfPaced.open ? "secondary" : "primary"}
+                      href={
+                        session
+                          ? `/apply/${cohort._id}?programme=${encodeURIComponent(programme.slug)}`
+                          : `/signin?callbackUrl=${encodeURIComponent(`/apply/${cohort._id}?programme=${programme.slug}`)}`
+                      }
+                    >
+                      {full ? "Apply for the waiting list" : "Apply"}
+                    </ButtonLink>
+                  )}
                 </li>
               );
             })}
@@ -120,6 +126,10 @@ export function JoinProgrammePanel({ programme, intakes }: JoinProgrammePanelPro
             Applying is free. You&apos;ll take a short placement test, and pay only after you&apos;re offered a place.
           </p>
         </Card>
+      )}
+
+      {staff && !nothingOpen && (
+        <p className="text-sm text-muted-foreground">You&apos;re signed in as staff, so you can&apos;t enroll or apply.</p>
       )}
 
       {nothingOpen && (

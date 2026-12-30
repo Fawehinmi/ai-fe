@@ -29,10 +29,10 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
 
 const VALID = new Set<string>(Object.values(ROLES));
 
-/** The roles in a session or user record. Falls back to the older single role. */
+/** The roles in a session or user record. Falls back to the older single role. Staff are never learners too. */
 export function rolesOf(source?: { roles?: string[] | null; role?: string | null } | null): Role[] {
   const list = (source?.roles ?? []).filter((role): role is Role => VALID.has(role));
-  if (list.length) return list;
+  if (list.length) return isStaff(list) ? list.filter((role) => role !== ROLES.STUDENT) : list;
   if (source?.role && VALID.has(source.role)) return [source.role as Role];
   return [];
 }

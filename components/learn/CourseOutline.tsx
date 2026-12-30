@@ -39,6 +39,7 @@ export function CourseOutline({
   currentId,
   completed,
   progress,
+  staff = false,
   onSelect,
 }: {
   courseId: string;
@@ -48,6 +49,8 @@ export function CourseOutline({
   currentId: string | null;
   completed: Set<string>;
   progress: number | null;
+  /** Staff preview: there is no learner progress to show */
+  staff?: boolean;
   onSelect: (lessonId: string) => void;
 }) {
   const now = Date.now();
@@ -64,9 +67,11 @@ export function CourseOutline({
           <Link href={`/discussions?courseId=${courseId}`} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Discussion
           </Link>
-          <Link href={`/grades/${courseId}`} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-            Progress
-          </Link>
+          {!staff && (
+            <Link href={`/grades/${courseId}`} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              Progress
+            </Link>
+          )}
         </div>
         {progress !== null && (
           <div className="space-y-1.5">

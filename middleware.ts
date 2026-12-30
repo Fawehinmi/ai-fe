@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { hasRole, isStaff, rolesOf, ROLES, staffHomeFor, type Role } from "@/lib/roles";
-import { homePathFor } from "@/lib/routes";
+import { homePathFor, staffPathFor } from "@/lib/routes";
 
 const PROTECTED = [
   "/dashboard",
@@ -61,8 +61,13 @@ export default auth((req) => {
     return NextResponse.redirect(url);
   }
 
+  const roles = rolesOf(session);
+  if (isStaff(roles)) {
+    const staffPath = staffPathFor(pathname, roles);
+    if (staffPath) return NextResponse.redirect(new URL(staffPath, req.nextUrl));
+  }
+
   if (under(pathname, "/admin")) {
-    const roles = rolesOf(session);
     if (!isStaff(roles)) return NextResponse.redirect(new URL(homePathFor(session), req.nextUrl));
     if (pathname === "/admin" && !hasRole(roles, ROLES.ADMIN)) {
       return NextResponse.redirect(new URL(staffHomeFor(roles), req.nextUrl));

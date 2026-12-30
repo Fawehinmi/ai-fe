@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { use, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CourseThumb } from "@/components/courses/CourseThumb";
@@ -36,6 +37,7 @@ import {
   type PrerequisiteChainResult,
   type Skill,
 } from "@/lib/api/student";
+import { isStaff, rolesOf } from "@/lib/roles";
 import { formatPrice, plural, refField } from "@/lib/utils";
 
 interface Section {
@@ -76,6 +78,7 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
   const { courseId } = use(params);
   const router = useRouter();
   const showError = useErrorDialog();
+  const staff = isStaff(rolesOf(useSession().data));
   const [data, setData] = useState<CourseData | null>(null);
   const [failed, setFailed] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
@@ -159,7 +162,7 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
 
   return (
     <>
-      <BackLink href="/courses">All courses</BackLink>
+      <BackLink href={staff ? `/admin/courses/${course._id}` : "/courses"}>{staff ? "Back to editing" : "All courses"}</BackLink>
 
       <Panel aria-label={course.title}>
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
@@ -174,7 +177,14 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-4">
-          {enrolled ? (
+          {staff ? (
+            <>
+              <ButtonLink href={`/learn/${course._id}`} size="lg" variant="panel">
+                Preview lessons
+              </ButtonLink>
+              <p className="text-sm text-panel-muted">Learners see an enroll button here. Price: {formatPrice(course.price)}</p>
+            </>
+          ) : enrolled ? (
             <>
               <ButtonLink href={`/learn/${course._id}`} size="lg" variant="panel">
                 {progress > 0 ? "Continue learning" : "Start learning"}

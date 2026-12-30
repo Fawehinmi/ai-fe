@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Alert, Button, ButtonLink, Card, EmptyState, ErrorState, PageLoader, useErrorDialog } from "@/components/ui";
@@ -13,6 +14,7 @@ import { LessonContent } from "@/components/learn/LessonContent";
 import { LessonQuiz } from "@/components/learn/LessonQuiz";
 import { listCourseActivities, type LearnerActivityListItem } from "@/lib/api/learner-activities";
 import { CONTENT_TYPE_LABELS, type Lesson } from "@/lib/api/lessons";
+import { isStaff, rolesOf } from "@/lib/roles";
 import {
   getMyEnrollment,
   getStudentCourse,
@@ -41,6 +43,8 @@ function Learn() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const showError = useErrorDialog();
+  const { data: session, status } = useSession();
+  const staff = isStaff(rolesOf(session));
 
   const reference = searchParams.get("reference") ?? searchParams.get("trxref");
   const requestedLesson = searchParams.get("lesson");
@@ -71,7 +75,7 @@ function Learn() {
     try {
       const [courseData, enrollmentData, sections, activityList] = await Promise.all([
         getStudentCourse(courseId),
-        getMyEnrollment(courseId),
+        staff ? null : getMyEnrollment(courseId),
         getStudentCourseSections(courseId),
         listCourseActivities(courseId),
       ]);
@@ -98,11 +102,11 @@ function Learn() {
     } catch {
       setFailed(true);
     }
-  }, [courseId]);
+  }, [courseId, staff]);
 
   useEffect(() => {
-    if (!confirming) load();
-  }, [load, confirming]);
+    if (!confirming && status !== "loading") load();
+  }, [load, confirming, status]);
 
   const lessons = useMemo(() => (modules ?? []).flatMap((module) => module.lessons), [modules]);
   const completed = useMemo(() => new Set((enrollment?.completedLessons ?? []).map(String)), [enrollment]);
@@ -165,6 +169,7 @@ function Learn() {
       currentId={currentId}
       completed={completed}
       progress={progress}
+      staff={staff}
       onSelect={select}
     />
   );
@@ -186,7 +191,13 @@ function Learn() {
         </div>
 
         <article className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-10">
-          {!enrollment && (
+          {staff && (
+            <Alert tone="info" className="mb-6">
+              You&apos;re previewing this course as staff, so quizzes and progress are off.{" "}
+              <Link href={`/admin/courses/${courseId}`} className="font-medium underline">Back to editing</Link>
+            </Alert>
+          )}
+          {!enrollment && !staff && (
             <Alert tone="info" className="mb-6">
               You&apos;re previewing this course. <Link href={`/courses/${courseId}`} className="font-medium underline">Enroll</Link> to open every
               lesson and track your progress.

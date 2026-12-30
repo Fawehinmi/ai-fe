@@ -11,9 +11,7 @@ import { Badge } from "@/components/ui/Badge";
 import { IconButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { LogOut, Menu, type IconComponent } from "@/components/ui/icons";
-import { ArrowLeftRight } from "@/components/ui/icons-extra";
 import { Logo } from "@/components/ui/Logo";
-import { isStaff, rolesOf, ROLES, staffHomeFor } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 export interface NavItem {
@@ -38,11 +36,6 @@ interface AppShellProps {
   /** Paths whose pages manage their own width and padding */
   fullBleedPaths?: string[];
   children: ReactNode;
-}
-
-interface SwitchLink {
-  href: string;
-  label: string;
 }
 
 function isActive(pathname: string, item: NavItem) {
@@ -75,17 +68,6 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
     signOut({ callbackUrl: "/signin" });
   }, []);
 
-  // Staff who are also learners can move between the two areas
-  const roles = rolesOf(session);
-  const inStaffArea = pathname.startsWith("/admin");
-  const switchLink: SwitchLink | null = inStaffArea
-    ? roles.includes(ROLES.STUDENT)
-      ? { href: "/dashboard", label: "Switch to learner view" }
-      : null
-    : isStaff(roles)
-      ? { href: staffHomeFor(roles), label: "Switch to staff area" }
-      : null;
-
   const name = session?.user?.name ?? null;
   const email = session?.user?.email ?? null;
   const fullBleed = fullBleedPaths.some((prefix) => pathname.startsWith(prefix));
@@ -107,7 +89,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="scroll-area min-h-0 flex-1">
           <SidebarNav nav={nav} pathname={pathname} />
         </div>
-        <SidebarAccount name={name} email={email} switchLink={switchLink} onSignOut={handleSignOut} />
+        <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
@@ -146,7 +128,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="flex min-h-full flex-col">
           <SidebarNav nav={nav} pathname={pathname} />
           <div className="mt-auto">
-            <SidebarAccount name={name} email={email} switchLink={switchLink} onSignOut={handleSignOut} />
+            <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
           </div>
         </div>
       </Dialog>
@@ -185,12 +167,10 @@ function SidebarNav({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
 function SidebarAccount({
   name,
   email,
-  switchLink,
   onSignOut,
 }: {
   name: string | null;
   email: string | null;
-  switchLink: SwitchLink | null;
   onSignOut: () => void;
 }) {
   return (
@@ -202,15 +182,6 @@ function SidebarAccount({
           {email && <p className="truncate text-xs text-muted-foreground">{email}</p>}
         </div>
       </div>
-      {switchLink && (
-        <Link
-          href={switchLink.href}
-          className="mt-1 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <ArrowLeftRight className="size-[18px]" />
-          {switchLink.label}
-        </Link>
-      )}
       <button
         type="button"
         onClick={onSignOut}

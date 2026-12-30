@@ -41,11 +41,12 @@ import {
   type UserList,
   type UserSummary,
 } from "@/lib/api/users";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES, rolesOf, sortRoles, type Role } from "@/lib/roles";
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES, isStaff, rolesOf, sortRoles, type Role } from "@/lib/roles";
 import { cn, formatDate } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
 const ROLE_CHOICES: Role[] = [ROLES.STUDENT, ROLES.INSTRUCTOR, ROLES.COORDINATOR, ROLES.ADMIN, ROLES.SUPER_ADMIN];
+const STAFF_CHOICES = ROLE_CHOICES.filter((role) => role !== ROLES.STUDENT);
 const PRIVILEGED: Role[] = [ROLES.ADMIN, ROLES.SUPER_ADMIN];
 const ROLE_PLURALS: Record<Role, string> = {
   STUDENT: "Learners",
@@ -298,13 +299,20 @@ function RoleBadges({ roles }: { roles: Role[] }) {
   );
 }
 
+/** Learner and staff roles don't mix: choosing one side clears the other. */
+function withRole(current: Role[], role: Role): Role[] {
+  return role === ROLES.STUDENT ? [role] : [...current.filter((item) => item !== ROLES.STUDENT), role];
+}
+
 function RolePicker({
   value,
+  choices = ROLE_CHOICES,
   onChange,
   canGrantPrivileged,
   lockedRoles = [],
 }: {
   value: Role[];
+  choices?: Role[];
   onChange: (roles: Role[]) => void;
   canGrantPrivileged: boolean;
   lockedRoles?: Role[];
@@ -312,9 +320,9 @@ function RolePicker({
   return (
     <fieldset className="space-y-2">
       <legend className="mb-2 text-sm font-medium text-foreground">Roles</legend>
-      {ROLE_CHOICES.map((role) => {
+      {choices.map((role) => {
         const checked = value.includes(role);
-        const disabled = (PRIVILEGED.includes(role) && !canGrantPrivileged) || lockedRoles.includes(role);
+        const disabled = (PRIVILEGED.includes(role) && !canGrantPrivileged) || lockedRoles.includes(role) || (role === ROLES.STUDENT && lockedRoles.length > 0);
         return (
           <label
             key={role}
@@ -328,7 +336,7 @@ function RolePicker({
               className="mt-0.5 size-4 shrink-0"
               checked={checked}
               disabled={disabled}
-              onChange={() => onChange(checked ? value.filter((item) => item !== role) : [...value, role])}
+              onChange={() => onChange(checked ? value.filter((item) => item !== role) : withRole(value, role))}
             />
             <span>
               <span className="block font-medium text-foreground">{ROLE_LABELS[role]}</span>
@@ -453,6 +461,12 @@ function ManageDialog({
             {canEditRoles ? (
               <>
                 <RolePicker value={roles} onChange={setRoles} canGrantPrivileged={actorIsSuper} lockedRoles={lockedRoles} />
+                {user.roles.includes(ROLES.STUDENT) && isStaff(roles) && (
+                  <Alert tone="warning">
+                    Staff can&apos;t use learner features. They will lose access to any courses they are taking. Their progress and payments are
+                    kept, and come back if you make them a learner again.
+                  </Alert>
+                )}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -476,6 +490,8 @@ function ManageDialog({
             <h3 className="text-sm font-semibold text-foreground">Student ID</h3>
             {user.studentId ? (
               <p className="font-mono text-sm text-foreground">{user.studentId}</p>
+            ) : isStaff(user.roles) ? (
+              <p className="text-sm text-muted-foreground">Staff don&apos;t have a student ID.</p>
             ) : (
               <>
                 <p className="text-sm text-muted-foreground">
@@ -610,7 +626,7 @@ function InviteDialog({
             </Alert>
           )}
           {!result.created && (
-            <p className="text-sm text-muted-foreground">This email already had an account, so the new roles were added to it.</p>
+            <p className="text-sm text-muted-foreground">This email already had an account, so it now has these staff roles and no longer works as a learner account.</p>
           )}
           <div className="flex justify-end">
             <Button onClick={close}>Done</Button>
@@ -637,7 +653,7 @@ function InviteDialog({
               <Input id="invite-last" value={lastName} onChange={(event) => setLastName(event.target.value)} />
             </Field>
           </div>
-          <RolePicker value={roles} onChange={setRoles} canGrantPrivileged={actorIsSuper} />
+          <RolePicker value={roles} choices={STAFF_CHOICES} onChange={setRoles} canGrantPrivileged={actorIsSuper} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={close}>
               Cancel
