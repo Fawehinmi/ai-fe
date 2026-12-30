@@ -175,7 +175,7 @@ function Learn() {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-80 shrink-0 overflow-y-auto border-r border-border bg-surface lg:block">{outline}</aside>
+      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-76 shrink-0 overflow-y-auto border-r border-border bg-surface lg:block">{outline}</aside>
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 lg:hidden">
@@ -185,7 +185,7 @@ function Learn() {
           {progress !== null && <span className="text-sm text-muted-foreground">{progress}% complete</span>}
         </div>
 
-        <article className="mx-auto max-w-4xl px-4 py-8 sm:px-8 sm:py-10">
+        <article className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-10">
           {!enrollment && (
             <Alert tone="info" className="mb-6">
               You&apos;re previewing this course. <Link href={`/courses/${courseId}`} className="font-medium underline">Enroll</Link> to open every
@@ -206,7 +206,7 @@ function Learn() {
                     {module.title}
                   </p>
                 )}
-                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{lesson.title}</h1>
+                <h1 className="mt-1 text-2xl font-semibold text-foreground">{lesson.title}</h1>
                 <p className="mt-2 text-sm text-muted-foreground">
                   {CONTENT_TYPE_LABELS[lesson.contentType] ?? lesson.contentType}
                   {lesson.estimatedDuration ? `, about ${lesson.estimatedDuration} minutes` : ""}
@@ -215,7 +215,7 @@ function Learn() {
               </header>
 
               {weekLocked ? (
-                <div className="flex items-start gap-4 rounded-md border border-border bg-surface p-6">
+                <div className="flex items-start gap-4 rounded-lg border border-border bg-surface p-5">
                   <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                   <div>
                     <p className="font-medium text-foreground">This week opens on {formatOpening(lesson.opensAt!)}</p>
@@ -223,7 +223,7 @@ function Learn() {
                   </div>
                 </div>
               ) : enrollLocked ? (
-                <div className="flex items-start gap-4 rounded-md border border-border bg-surface p-6">
+                <div className="flex items-start gap-4 rounded-lg border border-border bg-surface p-5">
                   <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                   <div>
                     <p className="font-medium text-foreground">Enroll to open this lesson</p>
@@ -243,7 +243,7 @@ function Learn() {
                 <>
                   <LessonContent key={lesson._id} lesson={lesson} />
                   <p className="mt-8 text-sm">
-                    <Link href={`/discussions?courseId=${courseId}&lessonId=${lesson._id}`} className="font-medium text-primary hover:underline">
+                    <Link href={`/discussions?courseId=${courseId}&lessonId=${lesson._id}`} className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
                       Questions about this lesson
                     </Link>
                   </p>

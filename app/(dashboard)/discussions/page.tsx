@@ -138,7 +138,7 @@ function Discussions() {
                 onClick={() => switchSpace(space)}
                 className={cn(
                   "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-                  selected ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+                  selected ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
               >
                 {space.space === "course" ? "Course discussion" : space.label}
@@ -205,31 +205,32 @@ function Discussions() {
         </Card>
       ) : (
         <>
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {list.items.map((thread) => (
               <li key={thread._id}>
-                <Link href={`/discussions/${thread._id}${threadQuery}`} className="block px-4 py-3.5 transition-colors hover:bg-muted">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {thread.pinned && <Badge tone="primary">Pinned</Badge>}
-                    {thread.kind === "question" ? (
-                      thread.answered ? (
-                        <Badge tone="success" dot>
-                          Answered
-                        </Badge>
-                      ) : (
-                        <Badge>Question</Badge>
-                      )
-                    ) : (
-                      <Badge>Discussion</Badge>
-                    )}
+                <Link href={`/discussions/${thread._id}${threadQuery}`} className="block px-4 py-3 transition-colors hover:bg-muted focus-visible:-outline-offset-2">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-medium text-foreground">{thread.title}</span>
+                    {thread.pinned && <Badge>Pinned</Badge>}
                     {thread.locked && <Badge>Locked</Badge>}
                     {thread.hidden && <Badge tone="danger">Hidden</Badge>}
                   </span>
-                  <span className="mt-1.5 block font-medium text-foreground">{thread.title}</span>
-                  <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{thread.excerpt}</span>
-                  <span className="mt-1.5 block text-xs text-muted-foreground">
-                    {thread.author}
-                    {thread.staffLabel ? ` (${thread.staffLabel})` : ""}, {thread.replyCount} repl{thread.replyCount === 1 ? "y" : "ies"}, last activity {formatPostTime(thread.lastActivityAt)}
+                  <span className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{thread.excerpt}</span>
+                  <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    {thread.kind === "question" ? (
+                      <Badge tone={thread.answered ? "success" : "neutral"} dot>
+                        {thread.answered ? "Answered" : "Question"}
+                      </Badge>
+                    ) : (
+                      <span>Discussion</span>
+                    )}
+                    <span>
+                      {thread.author}
+                      {thread.staffLabel ? ` (${thread.staffLabel})` : ""}
+                    </span>
+                    <span className="tabular-nums">
+                      {thread.replyCount} repl{thread.replyCount === 1 ? "y" : "ies"}, last {formatPostTime(thread.lastActivityAt)}
+                    </span>
                   </span>
                 </Link>
               </li>
@@ -284,7 +285,7 @@ function NewThread({ space, lessonId, onCancel, onPosted }: { space: SpaceInfo; 
   }
 
   return (
-    <form onSubmit={submit} className="mb-6 space-y-4 rounded-md border border-border bg-surface p-5">
+    <form onSubmit={submit} className="mb-6 space-y-4 rounded-lg border border-border bg-surface p-5">
       <p className="text-sm text-muted-foreground">Posting in {space.space === "course" ? "the course discussion" : space.label}.</p>
       <fieldset className="flex gap-6">
         <legend className="sr-only">Kind of thread</legend>

@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Alert, Badge, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
+import { BackLink, Alert, Badge, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
 import { ChevronLeft } from "@/components/ui/icons";
 import { MarkdownField, ReasonDialog, ReportDialog, StaffBadge } from "@/components/discussions/DiscussionParts";
 import { Markdown } from "@/components/learn/Markdown";
@@ -95,10 +94,7 @@ function Thread() {
   const pathname = usePathname();
   const hubHref = pathname.startsWith("/admin") ? "/admin/discussions" : courseId ? `/discussions?courseId=${courseId}` : null;
   const back = hubHref ? (
-    <Link href={hubHref} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="size-4" />
-      Discussion
-    </Link>
+    <BackLink href={hubHref}>Discussion</BackLink>
   ) : (
     <button type="button" onClick={() => router.back()} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
       <ChevronLeft className="size-4" />
@@ -129,7 +125,7 @@ function Thread() {
         <header>
           <p className="text-sm text-muted-foreground">{space.space === "course" ? `${space.label}, course discussion` : space.label}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {thread.pinned && <Badge tone="primary">Pinned</Badge>}
+            {thread.pinned && <Badge>Pinned</Badge>}
             {thread.kind === "question" ? (
               thread.acceptedReplyId ? (
                 <Badge tone="success" dot>
@@ -146,7 +142,7 @@ function Thread() {
           {editing ? (
             <Input className="mt-3" aria-label="Title" value={editTitle} onChange={(event) => setEditTitle(event.target.value)} />
           ) : (
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{thread.title}</h1>
+            <h1 className="mt-2 text-2xl font-semibold text-foreground">{thread.title}</h1>
           )}
           <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>{thread.author}</span>
@@ -374,7 +370,7 @@ function ReplyItem({
     <li
       id={`reply-${reply._id}`}
       className={cn(
-        "rounded-md border bg-surface p-4 transition-shadow",
+        "rounded-lg border bg-surface p-4",
         reply.accepted ? "border-success" : "border-border",
         highlighted && "ring-2 ring-primary/40"
       )}

@@ -117,7 +117,7 @@ function ApplyForm() {
                 <Input
                   id="apply-education"
                   required
-                  placeholder="BSc Physics, OND, WAEC..."
+                  placeholder="BSc Physics, OND, WAEC"
                   value={education}
                   onChange={(event) => setEducation(event.target.value)}
                 />
@@ -170,10 +170,10 @@ function ApplyForm() {
 
         <Card>
           <CardHeader title="What happens next" />
-          <ol className="mt-3 space-y-3 text-sm text-muted-foreground">
-            <li>1. Take a short placement test, so we know which level to start you at.</li>
-            <li>2. We review your application and email you a decision.</li>
-            <li>3. If you&apos;re offered a place, pay within 14 days to confirm it.</li>
+          <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
+            <li>Take a short placement test, so we know which level to start you at.</li>
+            <li>We review your application and email you a decision.</li>
+            <li>If you&apos;re offered a place, pay within 14 days to confirm it.</li>
           </ol>
           <dl className="mt-5 space-y-2 border-t border-border pt-4 text-sm">
             <div className="flex justify-between gap-3">

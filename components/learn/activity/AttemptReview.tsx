@@ -51,9 +51,9 @@ export function AttemptReview({ view }: { view: AttemptView }) {
         {view.questions.map((question, index) => {
           const awarded = question.pointsAwarded;
           return (
-            <li key={question._id} className="border-l-2 border-border pl-4">
+            <li key={question._id} className="border-t border-border pt-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   Question {index + 1}, {QUESTION_KIND_LABELS[question.type]}
                 </p>
                 {awarded !== undefined && (

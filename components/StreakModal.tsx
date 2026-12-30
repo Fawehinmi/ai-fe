@@ -2,7 +2,6 @@
 
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { Flame } from "@/components/ui/icons";
 import { plural } from "@/lib/utils";
 import { useStreak } from "./StreakContext";
 
@@ -45,14 +44,13 @@ export default function StreakModal() {
     >
       <p className="text-sm text-muted-foreground">{copy.message}</p>
       <dl className="mt-5 grid grid-cols-2 gap-3">
-        <div className="rounded-md border border-border p-4">
-          <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Flame className="text-primary" />
+        <div className="rounded-lg border border-border p-4">
+          <dt className="text-sm text-muted-foreground">
             Current
           </dt>
           <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">{plural(count, "day")}</dd>
         </div>
-        <div className="rounded-md border border-border p-4">
+        <div className="rounded-lg border border-border p-4">
           <dt className="text-sm text-muted-foreground">Best</dt>
           <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">{plural(best, "day")}</dd>
         </div>

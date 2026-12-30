@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PrerequisiteChainModal from "@/components/PrerequisiteChainModal";
 import { CourseThumb } from "@/components/courses/CourseThumb";
-import { Badge, Button, ButtonLink, Card, Chip, EmptyState, ErrorState, Input, PageHeader, PageLoader, Select } from "@/components/ui";
-import { BookOpen, Lock, Route, Search } from "@/components/ui/icons";
+import { Button, ButtonLink, Card, Chip, EmptyState, ErrorState, Input, PageHeader, PageLoader, Select } from "@/components/ui";
+import { BookOpen, Lock, Search } from "@/components/ui/icons";
 import { getMyEnrollments, getStudentCoursesWithLockStatus, getStudentLevels, type CourseWithLockStatus } from "@/lib/api/student";
 import { formatPrice, refField, refId } from "@/lib/utils";
 
@@ -76,6 +76,9 @@ export default function CoursesPage() {
       return true;
     });
   }, [items, query, levelId, filter, stateOf]);
+
+  // With no pictures at all, plain cards read better than a wall of placeholders
+  const anyThumb = visible.some((item) => item.course.thumbnail);
 
   function clearFilters() {
     setQuery("");
@@ -156,6 +159,7 @@ export default function CoursesPage() {
                   <CourseCard
                     item={item}
                     state={stateOf(item)}
+                    showThumb={anyThumb}
                     onUnlock={() => setUnlockTarget({ id: item.course._id, title: item.course.title })}
                   />
                 </li>
@@ -175,45 +179,38 @@ export default function CoursesPage() {
   );
 }
 
-function CourseCard({ item, state, onUnlock }: { item: CourseWithLockStatus; state: CourseState; onUnlock: () => void }) {
+function CourseCard({ item, state, showThumb, onUnlock }: { item: CourseWithLockStatus; state: CourseState; showThumb: boolean; onUnlock: () => void }) {
   const { course, missingSkills } = item;
   const level = refField(course.levelId, "name");
 
   return (
     <Card padding="none" className="flex h-full flex-col overflow-hidden">
-      <CourseThumb src={course.thumbnail} className="aspect-video" />
-      <div className="flex flex-1 flex-col p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          {level && <Badge>{level}</Badge>}
-          {state === "enrolled" && <Badge tone="primary">Enrolled</Badge>}
-          {state === "locked" && (
-            <Badge tone="warning" icon={<Lock className="size-3" />}>
-              Locked
-            </Badge>
-          )}
-        </div>
+      {showThumb && <CourseThumb src={course.thumbnail} className="aspect-[2/1]" />}
+      <div className="flex flex-1 flex-col p-4">
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          {state === "locked" && <Lock className="size-3.5" />}
+          {[level, state === "enrolled" ? "Enrolled" : state === "locked" ? "Locked" : null].filter(Boolean).join(", ")}
+        </p>
 
-        <h2 className="mt-3 text-base font-semibold leading-snug text-foreground">
-          <Link href={`/courses/${course._id}`} className="hover:text-primary">
+        <h2 className="mt-1 text-base font-medium leading-snug text-foreground">
+          <Link href={`/courses/${course._id}`} className="underline-offset-4 hover:underline">
             {course.title}
           </Link>
         </h2>
-        {course.description && <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{course.description}</p>}
+        {course.description && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{course.description}</p>}
 
         {state === "locked" && missingSkills.length > 0 && (
-          <p className="mt-3 text-sm text-muted-foreground">
-            <span className="font-medium text-warning">Needs</span> {missingSkills.map((skill) => skill.name).join(", ")}
-          </p>
+          <p className="mt-3 text-sm text-foreground">Needs {missingSkills.map((skill) => skill.name).join(", ")}</p>
         )}
 
-        <div className="mt-auto flex items-center justify-between gap-3 pt-5">
-          <span className="text-sm font-semibold text-foreground">{formatPrice(course.price)}</span>
+        <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+          <span className="text-sm font-medium tabular-nums text-foreground">{state === "enrolled" ? "" : formatPrice(course.price)}</span>
           {state === "enrolled" ? (
-            <ButtonLink href={`/learn/${course._id}`} size="sm">
+            <ButtonLink href={`/learn/${course._id}`} size="sm" variant="secondary">
               Continue
             </ButtonLink>
           ) : state === "locked" ? (
-            <Button size="sm" variant="secondary" icon={<Route />} onClick={onUnlock}>
+            <Button size="sm" variant="secondary" onClick={onUnlock}>
               How to unlock
             </Button>
           ) : (

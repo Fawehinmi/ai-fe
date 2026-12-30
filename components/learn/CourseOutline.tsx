@@ -21,11 +21,11 @@ function Node({ state }: { state: NodeState }) {
     <span
       aria-hidden="true"
       className={cn(
-        "relative z-10 mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-full border-2 bg-surface",
+        "relative z-10 mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-full border-2",
         state === "done" && "border-success bg-success",
-        state === "current" && "border-primary ring-4 ring-primary/15",
-        state === "locked" && "border-dashed border-border-strong",
-        state === "open" && "border-border-strong"
+        state === "current" && "border-primary bg-primary",
+        state === "locked" && "border-dashed border-border-strong bg-surface",
+        state === "open" && "border-border-strong bg-surface"
       )}
     />
   );
@@ -54,24 +54,24 @@ export function CourseOutline({
   return (
     <nav aria-label="Course outline" className="space-y-6 p-5">
       <div className="space-y-3">
-        <Link href={`/courses/${courseId}`} className="block font-semibold leading-snug text-foreground hover:text-primary">
+        <Link href={`/courses/${courseId}`} className="block font-medium leading-snug text-foreground underline-offset-4 hover:underline">
           {courseTitle}
         </Link>
         <div className="flex gap-4 text-sm">
-          <Link href={`/announcements?courseId=${courseId}`} className="font-medium text-primary hover:underline">
+          <Link href={`/announcements?courseId=${courseId}`} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Announcements
           </Link>
-          <Link href={`/discussions?courseId=${courseId}`} className="font-medium text-primary hover:underline">
+          <Link href={`/discussions?courseId=${courseId}`} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Discussion
           </Link>
-          <Link href={`/grades/${courseId}`} className="font-medium text-primary hover:underline">
+          <Link href={`/grades/${courseId}`} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Progress
           </Link>
         </div>
         {progress !== null && (
           <div className="space-y-1.5">
             <Progress value={progress} label="Course progress" />
-            <p className="text-xs text-muted-foreground">{progress}% complete</p>
+            <p className="text-sm tabular-nums text-muted-foreground">{progress}% complete</p>
           </div>
         )}
       </div>
@@ -80,8 +80,8 @@ export function CourseOutline({
         const moduleActivities = activities.filter((activity) => activity.sectionId === module._id).sort((a, b) => a.order - b.order);
         return (
           <section key={module._id} aria-label={module.title}>
-            <p className="text-xs font-medium text-muted-foreground">{module.weekNumber ? `Week ${module.weekNumber}` : "Module"}</p>
-            <h3 className="mt-0.5 text-sm font-semibold text-foreground">{module.title}</h3>
+            <p className="text-sm text-muted-foreground">{module.weekNumber ? `Week ${module.weekNumber}` : "Module"}</p>
+            <h3 className="text-sm font-medium text-foreground">{module.title}</h3>
             <ol className="mt-3">
               {module.lessons.map((lesson, index) => {
                 const locked = Boolean(lesson.opensAt && new Date(lesson.opensAt).getTime() > now) || Boolean(lesson.contentLocked && !lesson.isFree);
@@ -95,8 +95,8 @@ export function CourseOutline({
                       onClick={() => onSelect(lesson._id)}
                       aria-current={state === "current" ? "step" : undefined}
                       className={cn(
-                        "flex w-full items-start gap-3 rounded-md py-2 pr-2 text-left transition-colors",
-                        state === "current" ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                        "-mx-2 flex w-[calc(100%+1rem)] items-start gap-3 rounded-md px-2 py-2 text-left transition-colors",
+                        state === "current" ? "bg-primary-soft text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                       )}
                     >
                       <Node state={state} />
@@ -116,9 +116,9 @@ export function CourseOutline({
                 <li key={activity._id}>
                   <Link
                     href={`/activities/${activity._id}`}
-                    className="flex w-full items-start gap-3 rounded-md py-2 pr-2 text-left text-muted-foreground transition-colors hover:text-foreground"
+                    className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-3 rounded-md px-2 py-2 text-left text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
-                    <span aria-hidden="true" className="relative z-10 mt-1 size-3.5 shrink-0 rounded-[3px] border-2 border-primary bg-surface" />
+                    <span aria-hidden="true" className="relative z-10 mt-1 size-3.5 shrink-0 rounded-[3px] border-2 border-border-strong bg-surface" />
                     <span className="min-w-0">
                       <span className="block text-sm leading-snug text-foreground">{activity.title}</span>
                       <span className="block text-xs">

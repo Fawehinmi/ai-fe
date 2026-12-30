@@ -121,17 +121,17 @@ export function NotificationsView() {
             <div className="space-y-6">
               {groups.map(([label, list]) => (
                 <section key={label} aria-label={label}>
-                  <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</h2>
-                  <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+                  <h2 className="mb-2 text-base font-semibold text-foreground">{label}</h2>
+                  <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
                     {list.map((item) => (
                       <li key={item._id}>
-                        <button type="button" onClick={() => open(item)} className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted">
+                        <button type="button" onClick={() => open(item)} className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2">
                           <span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", item.readAt ? "bg-transparent" : "bg-primary")} />
                           <span className="min-w-0 flex-1">
-                            <span className={cn("block text-sm text-foreground", !item.readAt && "font-semibold")}>{item.title}</span>
+                            <span className={cn("block text-sm text-foreground", !item.readAt && "font-medium")}>{item.title}</span>
                             {item.body && <span className="mt-0.5 block text-sm text-muted-foreground">{item.body}</span>}
                           </span>
-                          <span className="shrink-0 text-xs text-muted-foreground">{relativeTime(item.createdAt)}</span>
+                          <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{relativeTime(item.createdAt)}</span>
                         </button>
                       </li>
                     ))}
@@ -201,11 +201,11 @@ function EmailSettings() {
               />
               <span>
                 <span className="block text-sm font-medium text-foreground">{choice.label}</span>
-                <span className="block text-xs text-muted-foreground">{choice.description}</span>
+                <span className="block text-sm text-muted-foreground">{choice.description}</span>
               </span>
             </label>
           ))}
-          <p className="border-t border-border pt-3 text-xs text-muted-foreground">
+          <p className="border-t border-border pt-3 text-sm text-muted-foreground">
             Emails about applications, payments, sign-in codes and your account always go out, so you never miss a deadline that could cost you your place.
           </p>
           <Button fullWidth variant="secondary" loading={saving} disabled={!dirty} onClick={save}>

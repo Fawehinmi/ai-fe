@@ -46,7 +46,7 @@ export async function SiteFooter() {
   const socials = Object.entries(institute.socials ?? {}).filter(([, url]) => url);
 
   return (
-    <footer className="border-t border-border bg-surface">
+    <footer className="border-t border-border bg-background">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="space-y-3 text-sm">
           <p className="text-base font-semibold text-foreground">{name}</p>
@@ -65,21 +65,21 @@ export async function SiteFooter() {
           <ul className="space-y-1">
             {institute.phone && (
               <li>
-                <a href={`tel:${institute.phone.replace(/\s/g, "")}`} className="text-foreground hover:text-primary">
+                <a href={`tel:${institute.phone.replace(/\s/g, "")}`} className="text-muted-foreground hover:text-foreground">
                   {institute.phone}
                 </a>
               </li>
             )}
             {whatsapp && (
               <li>
-                <a href={whatsapp} target="_blank" rel="noreferrer" className="text-foreground hover:text-primary">
+                <a href={whatsapp} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground">
                   Chat on WhatsApp
                 </a>
               </li>
             )}
             {institute.contactEmail && (
               <li>
-                <a href={`mailto:${institute.contactEmail}`} className="text-foreground hover:text-primary">
+                <a href={`mailto:${institute.contactEmail}`} className="text-muted-foreground hover:text-foreground">
                   {institute.contactEmail}
                 </a>
               </li>
@@ -89,7 +89,7 @@ export async function SiteFooter() {
 
         {COLUMNS.map((column) => (
           <nav key={column.title} aria-label={column.title} className="text-sm">
-            <p className="mb-3 font-semibold text-foreground">{column.title}</p>
+            <p className="mb-3 font-medium text-foreground">{column.title}</p>
             <ul className="space-y-2">
               {column.links.map((link) => (
                 <li key={link.href}>

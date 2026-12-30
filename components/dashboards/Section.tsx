@@ -6,7 +6,7 @@ export function Section({ title, action, children }: { title: string; action?: {
     <section aria-label={title} className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-base font-semibold text-foreground">{title}</h2>
-        {action && <Link href={action.href} className="text-sm font-medium text-primary hover:underline">{action.label}</Link>}
+        {action && <Link href={action.href} className="text-sm font-medium text-primary underline-offset-4 hover:underline">{action.label}</Link>}
       </div>
       {children}
     </section>

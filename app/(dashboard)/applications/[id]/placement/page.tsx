@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Alert, Button, Card, EmptyState, ErrorState, Input, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
-import { ChevronLeft } from "@/components/ui/icons";
+import { BackLink, Alert, Button, Card, EmptyState, ErrorState, Input, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
 import { getPlacementTest, skipPlacementTest, submitPlacementTest, type PlacementTest } from "@/lib/api/applications";
 import { cn } from "@/lib/utils";
 
@@ -75,12 +73,7 @@ export default function PlacementTestPage() {
     }
   }
 
-  const back = (
-    <Link href={`/applications/${id}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="size-4" />
-      Your application
-    </Link>
-  );
+  const back = <BackLink href={`/applications/${id}`}>Your application</BackLink>;
 
   if (failure) {
     return (
@@ -131,13 +124,13 @@ export default function PlacementTestPage() {
       <div className="space-y-8">
         {test.levels.map((level) => (
           <section key={level.levelId} aria-label={level.levelName} className="space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">{level.levelName}</h2>
+            <h2 className="text-base font-semibold text-foreground">{level.levelName}</h2>
             {level.skills.map((skill) => {
               const isSkipped = Boolean(skipped[skill.skillId]);
               return (
                 <Card key={skill.skillId}>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <h3 className="font-semibold text-foreground">{skill.skillName}</h3>
+                    <h3 className="font-medium text-foreground">{skill.skillName}</h3>
                     <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                       <input
                         type="checkbox"
@@ -163,7 +156,7 @@ export default function PlacementTestPage() {
                                 {question.options?.map((option) => (
                                   <label
                                     key={option.id}
-                                    className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3 text-sm hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
+                                    className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface p-3 text-sm hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
                                   >
                                     <input
                                       type="radio"

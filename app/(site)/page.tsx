@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { ButtonLink } from "@/components/ui";
+import { ButtonLink, buttonClasses } from "@/components/ui";
 import { AdmissionSteps } from "@/components/site/AdmissionSteps";
 import { CohortList } from "@/components/site/CohortList";
+import { FirstModel } from "@/components/site/FirstModel";
+import { LandingMotion } from "@/components/site/LandingMotion";
 import { LearningPath } from "@/components/site/LearningPath";
 import { getHome, getSite, naira, whatsappLink, type HomeData } from "@/lib/site-data";
+import groupPhoto from "@/public/images/home/group-at-laptop.webp";
+import lagosPhoto from "@/public/images/home/lagos.webp";
+import studyingPhoto from "@/public/images/home/studying.webp";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
@@ -70,19 +76,19 @@ function Comparison({ home }: { home: HomeData }) {
 
   return (
     <section aria-labelledby="ways" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-      <h2 id="ways" className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-        Three ways to learn
+      <h2 id="ways" className="text-2xl font-semibold text-foreground sm:text-3xl">
+        {columns.length === 3 ? "Three" : "Two"} ways to learn
       </h2>
       <p className="mt-2 max-w-2xl text-muted-foreground">Pick the one that fits your time and budget. You can move from self-paced to a cohort later, and what you paid counts.</p>
-      <div className="mt-8 overflow-x-auto rounded-md border border-border bg-surface">
-        <table className="w-full min-w-[40rem] text-left text-sm">
+      <div data-reveal className="mt-8 hidden overflow-hidden rounded-xl border border-border bg-surface md:block">
+        <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border">
-              <th scope="col" className="w-40 px-4 py-4 font-medium text-muted-foreground">
+              <th scope="col" className="w-40 px-5 py-4 font-medium text-muted-foreground">
                 <span className="sr-only">Compare</span>
               </th>
               {columns.map((column) => (
-                <th key={column.key} scope="col" className="px-4 py-4 text-base font-semibold text-foreground">
+                <th key={column.key} scope="col" className="px-5 py-4 text-base font-medium text-foreground">
                   {column.title}
                 </th>
               ))}
@@ -91,11 +97,11 @@ function Comparison({ home }: { home: HomeData }) {
           <tbody className="divide-y divide-border">
             {rows.map((row) => (
               <tr key={row.label}>
-                <th scope="row" className="px-4 py-3.5 font-medium text-muted-foreground">
+                <th scope="row" className="px-5 py-3.5 font-normal text-muted-foreground">
                   {row.label}
                 </th>
                 {columns.map((column) => (
-                  <td key={column.key} className={`px-4 py-3.5 ${row.field === "price" ? "font-semibold text-foreground" : "text-foreground"}`}>
+                  <td key={column.key} className={`px-5 py-3.5 ${row.field === "price" ? "font-medium tabular-nums text-foreground" : "text-foreground"}`}>
                     {column[row.field]}
                   </td>
                 ))}
@@ -103,6 +109,21 @@ function Comparison({ home }: { home: HomeData }) {
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="mt-8 space-y-4 md:hidden">
+        {columns.map((column) => (
+          <div key={column.key} className="rounded-xl border border-border bg-surface p-5">
+            <h3 className="font-medium text-foreground">{column.title}</h3>
+            <dl className="mt-3 divide-y divide-border text-sm">
+              {rows.map((row) => (
+                <div key={row.label} className="flex justify-between gap-6 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{row.label}</dt>
+                  <dd className="text-right text-foreground">{column[row.field]}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
       </div>
     </section>
   );
@@ -116,49 +137,89 @@ export default async function HomePage() {
   const whatsapp = whatsappLink(site?.institute.whatsapp);
 
   return (
-    <>
-      <section className="mx-auto max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pt-20">
-        <h1 className="max-w-4xl text-4xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
-          {hero?.headline || "Learn AI from the ground up."}
-        </h1>
-        {hero?.intro && <p className="mt-6 max-w-2xl text-lg text-muted-foreground">{hero.intro}</p>}
-        <div className="mt-8 flex flex-wrap gap-3">
-          {featured && <ButtonLink href={`/programmes/${featured.slug}`}>See {featured.title}</ButtonLink>}
-          {freeCourse ? (
-            <ButtonLink href={`/short-courses/${freeCourse._id}`} variant="secondary">
-              Start a free course
-            </ButtonLink>
-          ) : (
-            <ButtonLink href="/short-courses" variant="secondary">
-              Browse short courses
-            </ButtonLink>
+    <LandingMotion>
+      {/* The words sit on the bare wall of the photo, so from lg up they keep dark ink in both themes. */}
+      <section className="relative overflow-hidden lg:h-[clamp(38rem,calc(100dvh-4rem),54rem)]">
+        <div className="relative z-10 mx-auto max-w-6xl px-4 pb-10 pt-10 sm:px-6 lg:pb-0 lg:pt-12 xl:pt-16">
+          <h1 data-hero="title" className="max-w-[36rem] text-[2rem] font-medium leading-[1.15] tracking-[-0.01em] sm:text-4xl text-foreground lg:text-[2.75rem] lg:tracking-[-0.02em] lg:text-[#1b1a1f] xl:text-[3.5rem]">
+            {(hero?.headline || "Learn AI from the ground up").replace(/\.$/, "")}
+          </h1>
+          {hero?.intro && (
+            <p data-hero="text" className="mt-6 max-w-[26rem] text-lg leading-7 text-muted-foreground lg:text-[#3d383a]">
+              {hero.intro}
+            </p>
           )}
+          <div data-hero="text" className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+            {featured && (
+              <ButtonLink href={`/programmes/${featured.slug}`} size="lg">
+                See the programme
+              </ButtonLink>
+            )}
+            <Link
+              href={freeCourse ? `/short-courses/${freeCourse._id}` : "/short-courses"}
+              className={
+                featured
+                  ? "rounded-sm font-medium text-foreground underline decoration-current/40 underline-offset-4 transition-colors hover:decoration-current lg:text-[#1b1a1f]"
+                  : buttonClasses({ size: "lg" })
+              }
+            >
+              {freeCourse ? "Start a free course" : "Browse short courses"}
+            </Link>
+          </div>
         </div>
-        {featured?.path && <LearningPath levels={featured.path} />}
+        <div data-hero="photo" className="aspect-[5/4] overflow-hidden sm:aspect-[16/9] lg:absolute lg:inset-0 lg:aspect-auto">
+          <Image
+            src={studyingPhoto}
+            alt="A woman in a cream headscarf writes in a notebook beside her laptop"
+            preload
+            placeholder="blur"
+            sizes="(min-width: 1024px) 100vw, 155vw"
+            className="size-full object-cover object-right-bottom"
+          />
+        </div>
+      </section>
+
+      {featured?.path && <LearningPath levels={featured.path} title={featured.title} />}
+
+      <section aria-labelledby="model" className="border-y border-border">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-16 lg:py-24">
+          <div data-reveal>
+            <h2 id="model" className="text-2xl font-semibold text-foreground sm:text-3xl">
+              Teach a model something now
+            </h2>
+            <p className="mt-3 text-muted-foreground">This one guesses the rent of a flat from its size. Click anywhere on the paper to add a flat and watch it change its mind.</p>
+          </div>
+          <FirstModel className="h-96 lg:h-[28rem]" />
+        </div>
       </section>
 
       {home && <Comparison home={home} />}
 
       {home && home.cohorts.length > 0 && (
-        <section aria-labelledby="cohorts" className="bg-foreground text-background">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <h2 id="cohorts" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Next cohorts
-            </h2>
-            <p className="mt-2 max-w-2xl text-background/70">Places are limited, so each cohort can get real attention from its instructors.</p>
-            <div className="mt-8">
-              <CohortList cohorts={home.cohorts} inverse />
+        <section aria-labelledby="cohorts" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-end lg:gap-16">
+            <div data-photo className="aspect-[3/2] overflow-hidden rounded-xl lg:aspect-[16/9]">
+              <Image src={groupPhoto} alt="Five young people lean over a table around one laptop" placeholder="blur" sizes="(min-width: 1152px) 736px, 100vw" className="size-full object-cover object-[50%_15%]" />
             </div>
+            <div data-reveal>
+              <h2 id="cohorts" className="text-2xl font-semibold text-foreground sm:text-3xl">
+                Next cohorts
+              </h2>
+              <p className="mt-3 text-muted-foreground">Places are limited, so each cohort can get real attention from its instructors.</p>
+            </div>
+          </div>
+          <div data-reveal className="mt-10">
+            <CohortList cohorts={home.cohorts} />
           </div>
         </section>
       )}
 
       <section aria-labelledby="admission" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <h2 id="admission" className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          <h2 id="admission" className="text-2xl font-semibold text-foreground sm:text-3xl">
             How joining a cohort works
           </h2>
-          <Link href="/admissions" className="text-sm font-medium text-primary underline underline-offset-2">
+          <Link href="/admissions" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
             Read the details
           </Link>
         </div>
@@ -166,21 +227,21 @@ export default async function HomePage() {
       </section>
 
       {home && (home.programmes.length > 0 || home.shortCourses.length > 0) && (
-        <section aria-labelledby="start" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-          <h2 id="start" className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        <section aria-labelledby="start" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+          <h2 id="start" className="text-2xl font-semibold text-foreground sm:text-3xl">
             Where to start
           </h2>
-          <div className="mt-8 grid gap-10 lg:grid-cols-2">
+          <div data-stagger className="mt-8 grid gap-10 lg:grid-cols-2">
             {home.programmes.length > 0 && (
               <div>
-                <h3 className="mb-3 font-semibold text-foreground">Programmes</h3>
-                <ul className="divide-y divide-border border-y border-border">
+                <h3 className="mb-3 text-lg font-medium text-foreground">Programmes</h3>
+                <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
                   {home.programmes.map((programme) => (
                     <li key={programme.slug}>
-                      <Link href={`/programmes/${programme.slug}`} className="group block py-4">
-                        <span className="block font-medium text-foreground group-hover:text-primary">{programme.title}</span>
+                      <Link href={`/programmes/${programme.slug}`} className="block px-5 py-4 transition-colors hover:bg-muted focus-visible:-outline-offset-2">
+                        <span className="block font-medium text-foreground">{programme.title}</span>
                         <span className="mt-0.5 block text-sm text-muted-foreground">{programme.summary}</span>
-                        <span className="mt-1 block text-xs text-muted-foreground">
+                        <span className="mt-2 block text-sm text-muted-foreground">
                           {[programme.duration, programme.levels ? `${programme.levels} level${programme.levels === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ")}
                         </span>
                       </Link>
@@ -191,21 +252,21 @@ export default async function HomePage() {
             )}
             {home.shortCourses.length > 0 && (
               <div>
-                <h3 className="mb-3 font-semibold text-foreground">Short courses</h3>
-                <ul className="divide-y divide-border border-y border-border">
+                <h3 className="mb-3 text-lg font-medium text-foreground">Short courses</h3>
+                <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
                   {home.shortCourses.map((course) => (
                     <li key={course._id}>
-                      <Link href={`/short-courses/${course._id}`} className="group flex items-start justify-between gap-4 py-4">
+                      <Link href={`/short-courses/${course._id}`} className="flex items-start justify-between gap-4 px-5 py-4 transition-colors hover:bg-muted focus-visible:-outline-offset-2">
                         <span className="min-w-0">
-                          <span className="block font-medium text-foreground group-hover:text-primary">{course.title}</span>
-                          <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{course.description}</span>
+                          <span className="block font-medium text-foreground">{course.title}</span>
+                          <span className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{course.description}</span>
                         </span>
-                        <span className="shrink-0 text-sm font-semibold text-foreground">{course.price ? naira(course.price) : "Free"}</span>
+                        <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">{course.price ? naira(course.price) : "Free"}</span>
                       </Link>
                     </li>
                   ))}
                 </ul>
-                <Link href="/short-courses" className="mt-3 inline-block text-sm font-medium text-primary underline underline-offset-2">
+                <Link href="/short-courses" className="mt-3 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline">
                   All short courses
                 </Link>
               </div>
@@ -214,15 +275,15 @@ export default async function HomePage() {
         </section>
       )}
 
-      <section className="border-t border-border bg-surface">
+      <section className="border-t border-border">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="text-xl font-semibold text-foreground">Not sure where to start?</p>
+            <h2 className="text-xl font-semibold text-foreground">Not sure where to start?</h2>
             <p className="mt-1 text-muted-foreground">Tell us what you want to do with AI and we&apos;ll point you to the right course.</p>
           </div>
           <div className="flex flex-wrap gap-3">
             {whatsapp && (
-              <ButtonLink href={whatsapp} target="_blank" rel="noreferrer">
+              <ButtonLink href={whatsapp} variant="secondary" target="_blank" rel="noreferrer">
                 Chat on WhatsApp
               </ButtonLink>
             )}
@@ -231,7 +292,11 @@ export default async function HomePage() {
             </ButtonLink>
           </div>
         </div>
+        <div data-photo className="h-72 overflow-hidden lg:h-[30rem]">
+          <Image src={lagosPhoto} alt="Lagos from the air, with the lagoon and a bridge behind the towers" placeholder="blur" sizes="(min-width: 1024px) 100vw, 160vw" className="size-full object-cover" />
+        </div>
+        <p className="mx-auto max-w-6xl px-4 py-4 text-sm text-muted-foreground sm:px-6">Photos from Pexels. The people in them are models, not our learners.</p>
       </section>
-    </>
+    </LandingMotion>
   );
 }

@@ -3,11 +3,11 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Spinner } from "./Spinner";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost" | "panel" | "panel-outline";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const base =
-  "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
@@ -15,12 +15,14 @@ const variants: Record<ButtonVariant, string> = {
   ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
   danger: "bg-danger text-danger-foreground hover:bg-danger-hover",
   "danger-ghost": "text-danger hover:bg-danger-soft",
+  panel: "bg-white text-[#17307f] hover:bg-panel-muted focus-visible:outline-white",
+  "panel-outline": "border border-panel-muted/50 text-white hover:bg-white/10 focus-visible:outline-white",
 };
 
 const sizes: Record<ButtonSize, string> = {
   sm: "h-8 px-3 text-sm",
   md: "h-10 px-4 text-sm",
-  lg: "h-12 px-5 text-base",
+  lg: "h-11 px-5 text-sm",
 };
 
 const iconSizes = { sm: "size-8", md: "size-10" } as const;

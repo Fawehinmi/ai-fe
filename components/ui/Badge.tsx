@@ -19,10 +19,26 @@ interface BadgeProps {
   className?: string;
 }
 
+const dots: Record<BadgeTone, string> = {
+  neutral: "bg-faint-foreground",
+  primary: "bg-primary",
+  success: "bg-success",
+  warning: "bg-warning",
+  danger: "bg-danger",
+};
+
+/** With `dot` it is a status: a colored dot and plain text. Without, a small tag. */
 export function Badge({ tone = "neutral", icon, dot = false, children, className }: BadgeProps) {
+  if (dot) {
+    return (
+      <span className={cn("inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-foreground", className)}>
+        <span aria-hidden="true" className={cn("size-2 rounded-full", dots[tone])} />
+        {children}
+      </span>
+    );
+  }
   return (
     <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-xs font-medium", tones[tone], className)}>
-      {dot && <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}
       {icon}
       {children}
     </span>

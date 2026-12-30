@@ -48,9 +48,9 @@ export function Chip({ selected = false, count, className, children, type = "but
       type={type}
       aria-pressed={selected}
       className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors",
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors",
         selected
-          ? "border-primary bg-primary-soft text-primary"
+          ? "border-transparent bg-primary-soft text-foreground"
           : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground",
         className
       )}

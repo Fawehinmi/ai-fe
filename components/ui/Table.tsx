@@ -14,7 +14,7 @@ export function Table({ children, className }: { children: ReactNode; className?
 }
 
 export function THead({ children }: { children: ReactNode }) {
-  return <thead className="hidden border-b border-border bg-muted md:table-header-group">{children}</thead>;
+  return <thead className="hidden border-b border-border md:table-header-group">{children}</thead>;
 }
 
 export function TBody({ children }: { children: ReactNode }) {
@@ -23,14 +23,14 @@ export function TBody({ children }: { children: ReactNode }) {
 
 export function TH({ children, align = "left", className }: { children?: ReactNode; align?: "left" | "right"; className?: string }) {
   return (
-    <th scope="col" className={cn("px-4 py-3 text-xs font-medium text-muted-foreground", align === "right" ? "text-right" : "text-left", className)}>
+    <th scope="col" className={cn("px-4 py-3 text-sm font-normal text-muted-foreground", align === "right" ? "text-right" : "text-left", className)}>
       {children}
     </th>
   );
 }
 
 export function TR({ className, ...props }: ComponentProps<"tr">) {
-  return <tr className={cn("block px-4 py-3 transition-colors md:table-row md:p-0 md:hover:bg-muted/50", className)} {...props} />;
+  return <tr className={cn("block px-4 py-3 transition-colors md:table-row md:p-0 md:hover:bg-muted", className)} {...props} />;
 }
 
 type TDProps = ComponentProps<"td"> & { label?: string; align?: "left" | "right" };
@@ -42,7 +42,7 @@ export function TD({ label, align = "left", className, children, ...props }: TDP
       className={cn(
         "md:table-cell md:px-4 md:py-3 md:align-middle",
         label
-          ? "flex items-center justify-between gap-4 py-1 before:shrink-0 before:text-xs before:font-medium before:text-muted-foreground before:content-[attr(data-label)] md:before:content-none"
+          ? "flex items-center justify-between gap-4 py-1 before:shrink-0 before:text-sm before:text-muted-foreground before:content-[attr(data-label)] md:before:content-none"
           : "block py-1",
         align === "right" && "md:text-right",
         className

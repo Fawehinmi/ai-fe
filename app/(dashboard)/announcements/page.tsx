@@ -74,18 +74,17 @@ function Announcements() {
         </Card>
       ) : (
         <div className="space-y-3">
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {items.map((item) => (
               <li key={item._id}>
-                <Link href={`/announcements/${item._id}`} className="block px-4 py-4 transition-colors hover:bg-muted">
+                <Link href={`/announcements/${item._id}`} className="block px-4 py-3 transition-colors hover:bg-muted focus-visible:-outline-offset-2">
                   <span className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">{item.audienceLabel}</span>
-                    {item.pinned && <Badge tone="primary">Pinned</Badge>}
+                    <span className="font-medium text-foreground">{item.title}</span>
+                    {item.pinned && <Badge>Pinned</Badge>}
                   </span>
-                  <span className="mt-1 block font-medium text-foreground">{item.title}</span>
                   <span className="mt-1 block text-sm text-muted-foreground">{plainExcerpt(item.body)}</span>
-                  <span className="mt-1.5 block text-xs text-muted-foreground">
-                    {authorName(item)}, {formatPosted(item.createdAt)}
+                  <span className="mt-2 block text-sm text-faint-foreground">
+                    {item.audienceLabel}, {authorName(item)}, {formatPosted(item.createdAt)}
                   </span>
                 </Link>
               </li>

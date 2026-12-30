@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, ButtonLink, Card, EmptyState, ErrorState, PageHeader, PageLoader, type BadgeTone } from "@/components/ui";
+import { Badge, ButtonLink, Card, EmptyState, ErrorState, List, PageHeader, PageLoader, RowLink, RowText, type BadgeTone } from "@/components/ui";
 import { ListChecks } from "@/components/ui/icons-extra";
 import { formatShortDate } from "@/lib/api/learner-activities";
 import { getMyGrades, LEARNER_STATUS_LABELS, type LearnerStatus, type MyCourseGradeSummary } from "@/lib/api/gradebook";
@@ -61,38 +60,40 @@ export default function GradesPage() {
           />
         </Card>
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+        <List>
           {courses.map((entry) => (
             <li key={entry.course._id}>
-              <Link href={`/grades/${entry.course._id}`} className="grid gap-3 px-4 py-4 transition-colors hover:bg-muted sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                <span className="min-w-0">
-                  <span className="block truncate font-medium text-foreground">{entry.course.title}</span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    {entry.graded} of {entry.total} marked
-                    {entry.pending ? `, ${entry.pending} waiting for marking` : ""}
-                    {entry.nextDue?.cell.dueAt ? `. Next due: ${entry.nextDue.title}, ${formatShortDate(entry.nextDue.cell.dueAt)}` : ""}
-                  </span>
-                </span>
-                <span className="flex items-center gap-4">
+              <RowLink href={`/grades/${entry.course._id}`}>
+                <RowText
+                  title={entry.course.title}
+                  detail={
+                    <>
+                      {entry.graded} of {entry.total} marked
+                      {entry.pending ? `, ${entry.pending} waiting for marking` : ""}
+                      {entry.nextDue?.cell.dueAt ? `. Next due: ${entry.nextDue.title}, ${formatShortDate(entry.nextDue.cell.dueAt)}` : ""}
+                    </>
+                  }
+                />
+                <span className="flex shrink-0 flex-col-reverse items-end gap-1 sm:flex-row sm:items-center sm:gap-6">
                   <Badge tone={TONES[entry.status]} dot>
                     {LEARNER_STATUS_LABELS[entry.status]}
                   </Badge>
-                  <span className="w-20 text-right">
+                  <span className="text-right sm:w-24">
                     <span
                       className={cn(
-                        "block text-2xl font-semibold tabular-nums",
+                        "block font-medium tabular-nums",
                         entry.grade === null ? "text-muted-foreground" : entry.grade >= entry.passMark ? "text-foreground" : "text-danger"
                       )}
                     >
-                      {entry.grade === null ? "None" : `${entry.grade}%`}
+                      {entry.grade === null ? "No grade" : `${entry.grade}%`}
                     </span>
-                    <span className="block text-xs text-muted-foreground">pass {entry.passMark}%</span>
+                    <span className="block text-sm tabular-nums text-muted-foreground">Pass {entry.passMark}%</span>
                   </span>
                 </span>
-              </Link>
+              </RowLink>
             </li>
           ))}
-        </ul>
+        </List>
       )}
     </>
   );

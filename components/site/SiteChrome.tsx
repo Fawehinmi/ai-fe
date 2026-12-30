@@ -29,7 +29,7 @@ export function SitePage({ children, narrow = false }: { children: ReactNode; na
 export function SiteHeading({ title, intro }: { title: string; intro?: string }) {
   return (
     <header className="mb-10 max-w-3xl">
-      <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">{title}</h1>
+      <h1 className="text-3xl font-semibold text-foreground sm:text-4xl">{title}</h1>
       {intro && <p className="mt-3 text-lg text-muted-foreground">{intro}</p>}
     </header>
   );

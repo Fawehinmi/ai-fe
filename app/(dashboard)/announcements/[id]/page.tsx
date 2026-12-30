@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Card, ErrorState, PageLoader } from "@/components/ui";
-import { ChevronLeft } from "@/components/ui/icons";
+import { BackLink, Card, ErrorState, PageLoader } from "@/components/ui";
 import { Markdown } from "@/components/learn/Markdown";
 import { authorName, formatPosted, getAnnouncement, type Announcement } from "@/lib/api/announcements";
 
@@ -26,12 +24,7 @@ export default function AnnouncementPage() {
     load();
   }, [load]);
 
-  const back = (
-    <Link href="/announcements" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="size-4" />
-      All announcements
-    </Link>
-  );
+  const back = <BackLink href="/announcements">All announcements</BackLink>;
 
   if (failed) {
     return (
@@ -50,7 +43,7 @@ export default function AnnouncementPage() {
       {back}
       <header className="mb-8">
         <p className="text-sm text-muted-foreground">{item.audienceLabel}</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{item.title}</h1>
+        <h1 className="mt-1 text-2xl font-semibold text-foreground">{item.title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           From {authorName(item)}, {formatPosted(item.createdAt)}
           {item.editedAt ? ". Edited" : ""}

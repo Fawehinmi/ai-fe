@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
-import { ChevronLeft } from "@/components/ui/icons";
+import { BackLink, Alert, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
 import { TextArea } from "@/components/ui/TextArea";
 import { AttemptReview } from "@/components/learn/activity/AttemptReview";
 import { QUESTION_KIND_LABELS } from "@/lib/api/activities";
@@ -145,12 +143,7 @@ export default function AttemptPage() {
     setAnswers(next);
   }
 
-  const back = (
-    <Link href={`/activities/${id}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="size-4" />
-      Back to the activity
-    </Link>
-  );
+  const back = <BackLink href={`/activities/${id}`}>Back to the activity</BackLink>;
 
   if (failed) {
     return (
@@ -168,7 +161,7 @@ export default function AttemptPage() {
     return (
       <div className="mx-auto max-w-3xl">
         {back}
-        <h1 className="mb-6 text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="mb-6 text-2xl font-semibold text-foreground">
           {view.activity.title}, attempt {view.attempt.attemptNumber}
         </h1>
         <AttemptReview view={view} />
@@ -184,7 +177,7 @@ export default function AttemptPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="sticky top-16 z-20 -mx-4 mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="sticky top-16 z-20 -mx-4 mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6">
         <div className="min-w-0">
           <p className="truncate font-medium text-foreground">{view.activity.title}</p>
           <p className="text-xs text-muted-foreground" aria-live="polite">
@@ -309,7 +302,7 @@ function QuestionInput({ question, value, onChange }: { question: AttemptQuestio
         {question.options.map((option) => (
           <label
             key={option.id}
-            className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3.5 hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
+            className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface p-3.5 hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
           >
             <input
               type={multiple ? "checkbox" : "radio"}

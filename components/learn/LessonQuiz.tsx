@@ -61,7 +61,7 @@ export function LessonQuiz({ assessmentId, onPassed }: { assessmentId: string; o
   return (
     <section aria-label="Quiz" className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold text-foreground">{quiz.title || "Quiz"}</h2>
+        <h2 className="text-base font-semibold text-foreground">{quiz.title || "Quiz"}</h2>
         <span className="text-sm text-muted-foreground">
           Pass mark {quiz.passMark}%{quiz.isRequired ? ", required to continue" : ""}
           {attempts.length ? `. Best so far ${best}%` : ""}
@@ -72,7 +72,7 @@ export function LessonQuiz({ assessmentId, onPassed }: { assessmentId: string; o
 
       {result ? (
         <div className="space-y-4">
-          <Alert tone={result.passed ? "info" : "warning"}>
+          <Alert tone={result.passed ? "success" : "warning"}>
             {result.passed
               ? `You scored ${result.percentage}% and passed.`
               : `You scored ${result.percentage}%. You need ${result.passMark}% to pass. Read the explanations, then try again.`}
@@ -81,7 +81,7 @@ export function LessonQuiz({ assessmentId, onPassed }: { assessmentId: string; o
             {quiz.questions.map((question, index) => {
               const marked = result.answers.find((answer) => answer.questionId === question._id);
               return (
-                <li key={question._id} className="border-l-2 pl-4" style={{ borderColor: marked?.correct ? "var(--color-success, #0B7A5A)" : "var(--color-danger, #D92D20)" }}>
+                <li key={question._id} className="border-t border-border pt-3">
                   <p className="text-sm font-medium text-foreground">
                     {index + 1}. {question.questionText}
                   </p>

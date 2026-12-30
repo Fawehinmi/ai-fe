@@ -1,14 +1,14 @@
 "use client";
 
 import { Flame } from "@/components/ui/icons";
-import { cn, plural } from "@/lib/utils";
+import { plural } from "@/lib/utils";
 import { useStreak } from "./StreakContext";
 
 /** Streak count in the top bar. Opens the streak details. */
 export default function StreakBadge() {
   const { streak, loading, setIsModalOpen } = useStreak();
 
-  if (loading) return <span aria-hidden="true" className="h-9 w-16 animate-pulse rounded-full bg-muted" />;
+  if (loading) return <span aria-hidden="true" className="h-10 w-24 animate-pulse rounded-md bg-muted" />;
 
   const count = streak?.streakCount ?? 0;
   const label = count > 0 ? `${plural(count, "day")} streak. View details` : "No streak yet. View details";
@@ -19,15 +19,17 @@ export default function StreakBadge() {
       onClick={() => setIsModalOpen(true)}
       aria-label={label}
       title={label}
-      className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold tabular-nums transition-colors",
-        count > 0
-          ? "border-primary/30 bg-primary-soft text-primary hover:border-primary/60"
-          : "border-border bg-surface text-muted-foreground hover:text-foreground"
-      )}
+      className="inline-flex h-10 items-center gap-2 rounded-md px-3 text-sm tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       <Flame />
-      {count}
+      {count > 0 ? (
+        <>
+          {count}
+          <span className="-ml-1 hidden sm:inline">{count === 1 ? "day" : "days in a row"}</span>
+        </>
+      ) : (
+        <span className="hidden sm:inline">No streak yet</span>
+      )}
     </button>
   );
 }

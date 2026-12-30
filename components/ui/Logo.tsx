@@ -8,7 +8,7 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
   return (
     <span
       aria-hidden="true"
-      className={cn("inline-grid shrink-0 place-items-center rounded-md bg-primary text-primary-foreground", className)}
+      className={cn("inline-grid shrink-0 place-items-center rounded-md bg-panel text-panel-foreground", className)}
       style={{ width: size, height: size }}
     >
       <svg width={glyph} height={glyph} viewBox="0 0 18 18" fill="currentColor">
@@ -23,7 +23,7 @@ export function Logo({ href = "/", size = 32, className }: { href?: string; size
   return (
     <Link href={href} className={cn("inline-flex items-center gap-2.5 rounded-md", className)}>
       <LogoMark size={size} />
-      <span className="text-lg font-semibold tracking-tight text-foreground">{siteConfig.name}</span>
+      <span className="text-[1.0625rem] font-semibold text-foreground">{siteConfig.name}</span>
     </Link>
   );
 }

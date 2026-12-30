@@ -17,17 +17,14 @@ const STEPS = [
 /** The admission process. Numbered because it really is a sequence. */
 export function AdmissionSteps({ detailed = false }: { detailed?: boolean }) {
   return (
-    <ol className={detailed ? "space-y-8" : "grid gap-6 sm:grid-cols-2 lg:grid-cols-5"}>
+    <ol data-stagger className={detailed ? "space-y-8" : "grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-5"}>
       {STEPS.map((step, index) => (
-        <li key={step.title} className={detailed ? "grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4" : ""}>
-          <span
-            aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-full border-2 border-primary text-sm font-semibold tabular-nums text-primary"
-          >
+        <li key={step.title} className={detailed ? "grid grid-cols-[1.5rem_minmax(0,1fr)] gap-3" : "border-t border-border-strong pt-3"}>
+          <span aria-hidden="true" className="text-sm leading-6 tabular-nums text-faint-foreground">
             {index + 1}
           </span>
-          <div className={detailed ? "" : "mt-3"}>
-            <p className="font-semibold text-foreground">
+          <div className={detailed ? "" : "mt-1"}>
+            <p className="font-medium text-foreground">
               <span className="sr-only">Step {index + 1}: </span>
               {step.title}
             </p>

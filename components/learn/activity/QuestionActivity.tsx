@@ -3,20 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Card, useErrorDialog } from "@/components/ui";
+import { Badge, Button, Facts, useErrorDialog } from "@/components/ui";
 import { Dialog } from "@/components/ui/Dialog";
 import { Markdown } from "@/components/learn/Markdown";
 import { ACTIVITY_KIND_LABELS } from "@/lib/api/activities";
 import { formatWhen, startAttempt, type ActivityDetail } from "@/lib/api/learner-activities";
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium tabular-nums text-foreground">{value}</dd>
-    </div>
-  );
-}
+import { cn } from "@/lib/utils";
 
 export function QuestionActivity({ detail }: { detail: ActivityDetail }) {
   const router = useRouter();
@@ -46,17 +38,16 @@ export function QuestionActivity({ detail }: { detail: ActivityDetail }) {
 
   return (
     <div className="space-y-8">
-      <dl className="grid grid-cols-2 gap-4 rounded-md border border-border bg-surface p-4 sm:grid-cols-3 lg:grid-cols-6">
-        <Fact label="Questions" value={String(activity.questionCount)} />
-        <Fact label="Marks" value={String(activity.maxPoints)} />
-        <Fact label="Time limit" value={activity.timeLimitMinutes ? `${activity.timeLimitMinutes} min` : "None"} />
-        <Fact
-          label="Attempts"
-          value={activity.maxAttempts ? `${detail.attemptsLeft ?? 0} of ${activity.maxAttempts} left` : "Unlimited"}
-        />
-        <Fact label="Pass mark" value={`${activity.passPercent}%`} />
-        <Fact label="Due" value={detail.dueAt ? formatWhen(detail.dueAt) : "No deadline"} />
-      </dl>
+      <Facts
+        items={[
+          { label: "Questions", value: activity.questionCount },
+          { label: "Marks", value: activity.maxPoints },
+          { label: "Time limit", value: activity.timeLimitMinutes ? `${activity.timeLimitMinutes} min` : "None" },
+          { label: "Attempts", value: activity.maxAttempts ? `${detail.attemptsLeft ?? 0} of ${activity.maxAttempts} left` : "Unlimited" },
+          { label: "Pass mark", value: `${activity.passPercent}%` },
+          { label: "Due", value: detail.dueAt ? formatWhen(detail.dueAt) : "No deadline" },
+        ]}
+      />
 
       {activity.instructions.trim() && <Markdown source={activity.instructions} />}
 
@@ -80,24 +71,24 @@ export function QuestionActivity({ detail }: { detail: ActivityDetail }) {
       {detail.attempts.length > 0 && (
         <section aria-label="Your attempts">
           <h2 className="mb-3 text-base font-semibold text-foreground">Your attempts</h2>
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {[...detail.attempts].reverse().map((attempt) => (
               <li key={attempt._id}>
                 <Link
                   href={`/activities/${activity._id}/attempt/${attempt._id}`}
-                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted"
+                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted focus-visible:-outline-offset-2"
                 >
                   <span>
                     <span className="block text-sm font-medium text-foreground">Attempt {attempt.attemptNumber}</span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block text-sm text-muted-foreground">
                       {attempt.status === "in_progress" ? "In progress" : attempt.submittedAt ? `Handed in ${formatWhen(attempt.submittedAt)}` : ""}
                     </span>
                   </span>
                   <span className="text-sm tabular-nums">
                     {attempt.status === "in_progress" ? (
-                      <span className="text-primary">Continue</span>
+                      <span className="text-foreground">Continue</span>
                     ) : attempt.percent !== null ? (
-                      <span className={attempt.passed ? "text-success" : "text-foreground"}>{attempt.percent}%</span>
+                      <span className={cn("font-medium", attempt.passed ? "text-foreground" : "text-danger")}>{attempt.percent}%</span>
                     ) : attempt.needsMarking ? (
                       <span className="text-muted-foreground">Being marked</span>
                     ) : (

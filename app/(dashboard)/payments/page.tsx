@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Badge, ButtonLink, Card, EmptyState, ErrorState, PageHeader, PageLoader, Stat, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
-import { CreditCard, Wallet } from "@/components/ui/icons";
+import { Badge, ButtonLink, Card, EmptyState, ErrorState, Facts, PageHeader, PageLoader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { CreditCard } from "@/components/ui/icons";
 import { request } from "@/lib/api/http";
 import { formatDate, formatMoney } from "@/lib/utils";
 
@@ -83,10 +83,13 @@ export default function PaymentsPage() {
         </Card>
       ) : (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2">
-            <Stat label="Total paid" value={formatMoney(total)} icon={<Wallet />} />
-            <Stat label="Payments" value={paid.length} icon={<CreditCard />} />
-          </div>
+          <Facts
+            className="mb-6"
+            items={[
+              { label: "Total paid", value: formatMoney(total) },
+              { label: "Payments", value: paid.length },
+            ]}
+          />
           <Table>
             <THead>
               <tr>
@@ -107,7 +110,7 @@ export default function PaymentsPage() {
                     <span className="text-foreground">{label(payment)}</span>
                   </TD>
                   <TD label="Reference">
-                    <span className="break-all text-xs text-muted-foreground">{payment.reference}</span>
+                    <span className="break-all text-muted-foreground">{payment.reference}</span>
                   </TD>
                   <TD label="Amount" align="right">
                     <span className="font-medium tabular-nums text-foreground">{formatMoney(payment.amount)}</span>
@@ -117,6 +120,8 @@ export default function PaymentsPage() {
                       <Badge tone="success" dot>
                         Paid
                       </Badge>
+                    ) : payment.status === "pending" ? (
+                      <Badge dot>Pending</Badge>
                     ) : (
                       <Badge tone="danger" dot>
                         Failed

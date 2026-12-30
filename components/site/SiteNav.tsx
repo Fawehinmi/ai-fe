@@ -30,8 +30,8 @@ export function SiteNav({ account }: { account: { href: string; label: string } 
             href={link.href}
             aria-current={active(link.href) ? "page" : undefined}
             className={cn(
-              "rounded-md px-3 py-2 text-sm font-medium transition-colors",
-              active(link.href) ? "text-primary" : "text-muted-foreground hover:text-foreground"
+              "rounded-md px-3 py-2 text-sm transition-colors",
+              active(link.href) ? "text-foreground" : "text-muted-foreground hover:text-foreground"
             )}
           >
             {link.label}
@@ -41,13 +41,15 @@ export function SiteNav({ account }: { account: { href: string; label: string } 
 
       <div className="ml-auto hidden items-center gap-2 lg:flex">
         {account ? (
-          <ButtonLink href={account.href}>{account.label}</ButtonLink>
+          <ButtonLink href={account.href} variant="secondary">{account.label}</ButtonLink>
         ) : (
           <>
-            <Link href="/signin" className="rounded-md px-3 py-2 text-sm font-medium text-foreground hover:text-primary">
+            <Link href="/signin" className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
               Sign in
             </Link>
-            <ButtonLink href="/programmes">Apply</ButtonLink>
+            <ButtonLink href="/programmes" variant="secondary">
+              Apply
+            </ButtonLink>
           </>
         )}
       </div>
@@ -57,7 +59,7 @@ export function SiteNav({ account }: { account: { href: string; label: string } 
         aria-expanded={open}
         aria-controls="site-menu"
         onClick={() => setOpen((value) => !value)}
-        className="ml-auto rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground lg:hidden"
+        className="ml-auto rounded-md border border-border h-10 px-4 text-sm font-medium text-foreground lg:hidden"
       >
         {open ? "Close" : "Menu"}
       </button>
@@ -70,7 +72,7 @@ export function SiteNav({ account }: { account: { href: string; label: string } 
                 key={link.href}
                 href={link.href}
                 aria-current={active(link.href) ? "page" : undefined}
-                className={cn("border-b border-border py-3 text-base font-medium", active(link.href) ? "text-primary" : "text-foreground")}
+                className={cn("border-b border-border py-3 text-base", active(link.href) ? "font-medium text-foreground" : "text-foreground")}
               >
                 {link.label}
               </Link>

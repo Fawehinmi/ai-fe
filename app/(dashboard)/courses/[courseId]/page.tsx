@@ -7,19 +7,20 @@ import { toast } from "sonner";
 import { CourseThumb } from "@/components/courses/CourseThumb";
 import {
   Alert,
-  Badge,
+  BackLink,
   Button,
   ButtonLink,
   Card,
   CardHeader,
   ErrorState,
   PageLoader,
+  Panel,
+  PanelBar,
   PathStep,
   PathSteps,
-  Progress,
   useErrorDialog,
 } from "@/components/ui";
-import { Award, CheckCircle, ChevronDown, ChevronLeft, Clock, FileText, ListChecks, Lock, Paperclip, PlayCircle } from "@/components/ui/icons";
+import { Check, ChevronDown, FileText, Lock, Paperclip, PlayCircle } from "@/components/ui/icons";
 import {
   enrollInCourse,
   getCourseEligibility,
@@ -158,112 +159,91 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
 
   return (
     <>
-      <Link
-        href="/courses"
-        className="mb-6 inline-flex items-center gap-1 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ChevronLeft />
-        All courses
-      </Link>
+      <BackLink href="/courses">All courses</BackLink>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
-        {/* Enrollment panel: first on phones, right column on desktop */}
-        <aside className="lg:col-start-2 lg:row-start-1">
-          <Card padding="none" className="overflow-hidden lg:sticky lg:top-24">
-            <CourseThumb src={course.thumbnail} className="aspect-video" />
-            <div className="space-y-4 p-5">
-              <p className="text-xl font-semibold text-foreground">{formatPrice(course.price)}</p>
+      <Panel aria-label={course.title}>
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm text-panel-muted">
+              {[level, plural(lessonCount, "lesson"), enrolled ? "Enrolled" : null].filter(Boolean).join(", ")}
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold">{course.title}</h1>
+            {course.description && <p className="mt-2 max-w-2xl text-panel-muted">{course.description}</p>}
+          </div>
+          {course.thumbnail && <CourseThumb src={course.thumbnail} className="aspect-video w-full rounded-lg sm:w-56" />}
+        </div>
 
-              {enrolled ? (
-                <>
-                  <div className="flex items-center gap-3">
-                    <Progress value={progress} label="Course progress" />
-                    <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{progress}%</span>
-                  </div>
-                  <ButtonLink href={`/learn/${course._id}`} fullWidth size="lg">
-                    {progress > 0 ? "Continue learning" : "Start learning"}
-                  </ButtonLink>
-                </>
-              ) : locked ? (
-                <>
-                  <Alert tone="warning" title="Locked">
-                    Master {plural(missingIds.size, "more skill")} to enroll.
-                  </Alert>
-                  {chain.length > 0 && (
-                    <ButtonLink href="#unlock" variant="secondary" fullWidth>
-                      See how to unlock
-                    </ButtonLink>
-                  )}
-                </>
-              ) : (
-                <>
-                  <Button fullWidth size="lg" loading={enrolling} onClick={enroll}>
-                    {course.price > 0 ? `Enroll for ${formatPrice(course.price)}` : "Enroll for free"}
-                  </Button>
-                  {required.length > 0 && <p className="text-sm text-muted-foreground">You have every skill this course needs.</p>}
-                </>
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-4">
+          {enrolled ? (
+            <>
+              <ButtonLink href={`/learn/${course._id}`} size="lg" variant="panel">
+                {progress > 0 ? "Continue learning" : "Start learning"}
+              </ButtonLink>
+              <div className="flex min-w-48 flex-1 items-center gap-3 sm:max-w-xs">
+                <PanelBar value={progress} label="Course progress" className="flex-1" />
+                <span className="shrink-0 text-sm tabular-nums text-panel-muted">{progress}% complete</span>
+              </div>
+            </>
+          ) : locked ? (
+            <>
+              {chain.length > 0 && (
+                <ButtonLink href="#unlock" size="lg" variant="panel">
+                  See how to unlock
+                </ButtonLink>
               )}
+              <p className="flex items-center gap-2 text-sm">
+                <Lock className="text-panel-muted" />
+                Master {plural(missingIds.size, "more skill")} to enroll
+              </p>
+            </>
+          ) : (
+            <>
+              <Button size="lg" variant="panel" loading={enrolling} onClick={enroll}>
+                {course.price > 0 ? `Enroll for ${formatPrice(course.price)}` : "Enroll for free"}
+              </Button>
+              {required.length > 0 && <p className="text-sm text-panel-muted">You have every skill this course needs</p>}
+            </>
+          )}
+          {locked && <span className="text-sm tabular-nums text-panel-muted">{formatPrice(course.price)}</span>}
+        </div>
+      </Panel>
 
-              <ul className="space-y-1.5 border-t border-border pt-4 text-sm text-muted-foreground">
-                <li>{plural(lessonCount, "lesson")}</li>
-                <li>{plural(sections.length, "section")}</li>
+      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <aside className="space-y-8 lg:col-start-2 lg:row-start-1">
+          <section>
+            <h2 className="text-base font-semibold text-foreground">Skills you&apos;ll learn</h2>
+            {granted.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">No skills are linked to this course yet.</p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-sm text-foreground">
+                {granted.map((skill) => (
+                  <li key={skill._id}>{skill.name}</li>
+                ))}
               </ul>
-            </div>
-          </Card>
+            )}
+          </section>
+          <section>
+            <h2 className="text-base font-semibold text-foreground">Skills you need</h2>
+            {required.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">None. Anyone can take this course.</p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {required.map((skill) => {
+                  const missing = missingIds.has(skill._id);
+                  return (
+                    <li key={skill._id} className="flex items-center gap-2 text-sm">
+                      {missing ? <Lock className="text-muted-foreground" /> : <Check className="text-success" />}
+                      <span className="text-foreground">{skill.name}</span>
+                      <span className="sr-only">{missing ? "(not mastered yet)" : "(mastered)"}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </aside>
 
-        <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1">
-          <header>
-            <div className="flex flex-wrap items-center gap-2">
-              {level && <Badge>{level}</Badge>}
-              {enrolled && <Badge tone="primary">Enrolled</Badge>}
-              {locked && (
-                <Badge tone="warning" icon={<Lock className="size-3" />}>
-                  Locked
-                </Badge>
-              )}
-            </div>
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{course.title}</h1>
-            {course.description && <p className="mt-3 max-w-2xl text-base text-muted-foreground">{course.description}</p>}
-          </header>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Card padding="sm">
-              <h2 className="text-sm font-semibold text-foreground">Skills you need</h2>
-              {required.length === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">None. Anyone can take this course.</p>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {required.map((skill) => {
-                    const missing = missingIds.has(skill._id);
-                    return (
-                      <li key={skill._id} className="flex items-center gap-2 text-sm">
-                        {missing ? <Lock className="text-warning" /> : <CheckCircle className="text-success" />}
-                        <span className="text-foreground">{skill.name}</span>
-                        <span className="sr-only">{missing ? "(not mastered yet)" : "(mastered)"}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Card>
-            <Card padding="sm">
-              <h2 className="text-sm font-semibold text-foreground">Skills you&apos;ll learn</h2>
-              {granted.length === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">No skills are linked to this course yet.</p>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {granted.map((skill) => (
-                    <li key={skill._id} className="flex items-center gap-2 text-sm">
-                      <Award className="text-primary" />
-                      <span className="text-foreground">{skill.name}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </div>
-
+        <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
           {locked && (
             <section id="unlock" className="scroll-mt-24">
               {chain.length > 0 ? (
@@ -301,7 +281,7 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
 
           <section aria-labelledby="content-heading">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 id="content-heading" className="text-lg font-semibold text-foreground">
+              <h2 id="content-heading" className="text-base font-semibold text-foreground">
                 Course content
               </h2>
               <span className="text-sm text-muted-foreground">
@@ -312,12 +292,12 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
             {sections.length === 0 ? (
               <p className="mt-4 text-sm text-muted-foreground">Lessons for this course haven&apos;t been published yet.</p>
             ) : (
-              <div className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+              <div className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
                 {sections.map((section, index) => {
                   const sectionLessons = lessons[section._id] ?? [];
                   return (
                     <details key={section._id} className="group" open={index === 0}>
-                      <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+                      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-muted focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium text-foreground">{section.title}</span>
                           <span className="block text-sm text-muted-foreground">{plural(sectionLessons.length, "lesson")}</span>
@@ -325,31 +305,24 @@ export default function CourseDetailsPage({ params }: { params: Promise<{ course
                         <ChevronDown className="size-5 text-muted-foreground transition-transform group-open:rotate-180" />
                       </summary>
                       {sectionLessons.length === 0 ? (
-                        <p className="border-t border-border px-5 py-4 text-sm text-muted-foreground">No lessons in this section yet.</p>
+                        <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">No lessons in this section yet.</p>
                       ) : (
                         <ul className="divide-y divide-border border-t border-border">
                           {sectionLessons.map((lesson) => {
                             const Icon = lessonIcon(lesson.contentType);
                             const preview = lesson.contentType === "text" && lesson.textContent ? plainPreview(lesson.textContent) : "";
                             return (
-                              <li key={lesson._id} className="flex items-start gap-3 px-5 py-3.5">
+                              <li key={lesson._id} className="flex items-start gap-3 px-4 py-3">
                                 <Icon className="mt-0.5 size-[18px] text-muted-foreground" />
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-medium text-foreground">{lesson.title}</p>
+                                  <p className="text-sm text-foreground">{lesson.title}</p>
                                   {preview && <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">{preview}</p>}
                                 </div>
-                                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                                  {lesson.isFree && <Badge tone="success">Free preview</Badge>}
-                                  {lesson.assessmentId && (
-                                    <Badge icon={<ListChecks className="size-3" />}>Quiz</Badge>
-                                  )}
-                                  {lesson.estimatedDuration ? (
-                                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                                      <Clock className="size-3.5" />
-                                      {lesson.estimatedDuration} min
-                                    </span>
-                                  ) : null}
-                                </div>
+                                <span className="shrink-0 text-right text-sm tabular-nums text-muted-foreground">
+                                  {[lesson.isFree ? "Free preview" : null, lesson.assessmentId ? "Quiz" : null, lesson.estimatedDuration ? `${lesson.estimatedDuration} min` : null]
+                                    .filter(Boolean)
+                                    .join(", ")}
+                                </span>
                               </li>
                             );
                           })}

@@ -1,4 +1,4 @@
-import { Instrument_Sans, Literata } from "next/font/google";
+import { Lexend, Literata } from "next/font/google";
 
 /**
  * Fonts.
@@ -8,14 +8,14 @@ import { Instrument_Sans, Literata } from "next/font/google";
  * fontSans    - interface text and headings
  * fontReading - long-form lesson reading
  */
-export const fontSans = Instrument_Sans({
-  subsets: ["latin"],
+export const fontSans = Lexend({
+  subsets: ["latin", "latin-ext", "vietnamese"],
   variable: "--font-sans-family",
   display: "swap",
 });
 
 export const fontReading = Literata({
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext", "vietnamese"],
   variable: "--font-reading-family",
   style: ["normal", "italic"],
   display: "swap",

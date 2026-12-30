@@ -17,7 +17,7 @@ export function Avatar({ name, email, size = "md", className }: AvatarProps) {
   return (
     <span
       aria-hidden="true"
-      className={cn("inline-grid shrink-0 select-none place-items-center rounded-full bg-primary-soft font-semibold text-primary", sizes[size], className)}
+      className={cn("inline-grid shrink-0 select-none place-items-center rounded-full bg-muted font-medium text-foreground", sizes[size], className)}
     >
       {getInitials(name, email)}
     </span>

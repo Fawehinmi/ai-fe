@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Card, ErrorState, PageLoader } from "@/components/ui";
-import { ChevronLeft } from "@/components/ui/icons";
+import { BackLink, Card, ErrorState, PageLoader } from "@/components/ui";
 import { QuestionActivity } from "@/components/learn/activity/QuestionActivity";
 import { SubmissionActivity } from "@/components/learn/activity/SubmissionActivity";
 import { ACTIVITY_KIND_LABELS, CATEGORY_LABELS, isQuestionActivity } from "@/lib/api/activities";
@@ -41,16 +39,13 @@ export default function ActivityPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link href={`/learn/${activity.courseId}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft className="size-4" />
-        Back to the course
-      </Link>
+      <BackLink href={`/learn/${activity.courseId}`}>Back to the course</BackLink>
       <header className="mb-8">
         <p className="text-sm text-muted-foreground">
           {ACTIVITY_KIND_LABELS[activity.kind]}, counts towards {CATEGORY_LABELS[activity.category].toLowerCase()}
+          {activity.isRequired ? ", required to pass the course" : ""}
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{activity.title}</h1>
-        {activity.isRequired && <Badge className="mt-3">Required to pass the course</Badge>}
+        <h1 className="mt-1 text-2xl font-semibold text-foreground">{activity.title}</h1>
       </header>
 
       {isQuestionActivity(activity.kind) ? <QuestionActivity detail={detail} /> : <SubmissionActivity activity={activity} />}

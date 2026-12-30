@@ -100,7 +100,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
       </a>
 
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-border bg-surface lg:flex">
-        <div className="flex h-16 shrink-0 items-center gap-2 border-b border-border px-5">
+        <div className="flex h-16 shrink-0 items-center gap-2 px-5">
           <Logo href={homeHref} size={28} />
           {areaLabel && <Badge tone="primary">{areaLabel}</Badge>}
         </div>
@@ -111,7 +111,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-4 sm:px-6 lg:border-transparent lg:bg-background">
           <IconButton label="Open menu" icon={<Menu className="size-5" />} onClick={() => setMenuOpenOn(pathname)} className="-ml-2 lg:hidden" />
           <Logo href={homeHref} size={28} className="lg:hidden" />
           <div className="ml-auto flex items-center gap-2">
@@ -127,7 +127,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         </header>
 
         <main id="main-content" className="flex min-h-0 flex-1 flex-col">
-          {fullBleed ? children : <div className="page-width py-8 sm:py-10">{children}</div>}
+          {fullBleed ? children : <div className="page-width py-8 lg:pb-12 lg:pt-4">{children}</div>}
         </main>
       </div>
 
@@ -156,8 +156,8 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
 
 function SidebarNav({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
   return (
-    <nav aria-label="Main" className="px-3 py-4">
-      <ul className="flex flex-col gap-1">
+    <nav aria-label="Main" className="px-3 py-2">
+      <ul className="flex flex-col gap-0.5">
         {nav.map((item) => {
           const active = isActive(pathname, item);
           const Icon = item.icon;
@@ -167,11 +167,11 @@ function SidebarNav({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors",
-                  active ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  "flex h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors lg:h-9",
+                  active ? "bg-primary-soft font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <Icon className="size-[18px]" />
+                <Icon className="size-[18px]" strokeWidth={1.5} />
                 {item.label}
               </Link>
             </li>

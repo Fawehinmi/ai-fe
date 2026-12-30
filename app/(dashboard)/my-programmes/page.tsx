@@ -10,6 +10,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  List,
   PageHeader,
   PageLoader,
   Progress,
@@ -165,14 +166,14 @@ export default function MyProgrammesPage() {
                   <Card key={enrollment._id}>
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-semibold text-foreground">{programme?.title ?? "Programme"}</h2>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                           <Badge tone={ENROLLMENT_TONES[enrollment.status] ?? "neutral"} dot>
                             {ENROLLMENT_STATUS_LABELS[enrollment.status] ?? enrollment.status}
                           </Badge>
-                          <Badge>{enrollment.track === "cohort" ? `${cohort?.name ?? "Cohort"} cohort` : "Self-paced"}</Badge>
+                          {enrollment.track === "cohort" ? `${cohort?.name ?? "Cohort"} cohort` : "Self-paced"}
                         </div>
-                        <h2 className="mt-2 text-lg font-semibold text-foreground">{programme?.title ?? "Programme"}</h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
+                        <p className="mt-3 text-sm text-muted-foreground">
                           {enrollment.track === "cohort" && cohort
                             ? `Starts ${formatDate(cohort.startDate)}${cohort.endDate ? `, ends ${formatDate(cohort.endDate)}` : ""}.`
                             : null}{" "}
@@ -188,7 +189,7 @@ export default function MyProgrammesPage() {
 
                     {enrollment.totalPrice > 0 && (
                       <div className="mt-5 space-y-2">
-                        <div className="flex items-center justify-between text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm tabular-nums">
                           <span className="text-muted-foreground">
                             Paid {formatMoney(enrollment.amountPaid)} of {formatMoney(enrollment.totalPrice)}
                           </span>
@@ -248,9 +249,8 @@ export default function MyProgrammesPage() {
 
           {openApplications.length > 0 && (
             <section aria-label="Applications" className="space-y-3">
-              <h2 className="text-lg font-semibold text-foreground">Applications</h2>
-              <Card padding="none">
-                <ul className="divide-y divide-border">
+              <h2 className="text-base font-semibold text-foreground">Applications</h2>
+              <List>
                   {openApplications.map((application) => {
                     const programme = applicationProgramme(application);
                     const cohort = applicationCohort(application);
@@ -258,7 +258,7 @@ export default function MyProgrammesPage() {
                       <li key={application._id}>
                         <Link
                           href={`/applications/${application._id}`}
-                          className="flex flex-col gap-2 px-5 py-4 transition-colors hover:bg-muted sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-muted focus-visible:-outline-offset-2 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <span className="min-w-0">
                             <span className="block font-medium text-foreground">{programme?.title ?? "Programme"}</span>
@@ -273,8 +273,7 @@ export default function MyProgrammesPage() {
                       </li>
                     );
                   })}
-                </ul>
-              </Card>
+              </List>
             </section>
           )}
         </div>

@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge, ButtonLink, Card, EmptyState, ErrorState, PageHeader, PageLoader } from "@/components/ui";
+import { Badge, ButtonLink, Card, EmptyState, ErrorState, List, PageHeader, PageLoader, RowLink, RowText } from "@/components/ui";
 import { Award } from "@/components/ui/icons-extra";
 import { getMyCertificates, typeLabel, type Certificate } from "@/lib/api/certificates";
 
@@ -26,20 +25,18 @@ export default function CertificatesPage() {
           <EmptyState icon={<Award className="size-5" />} title="No certificates yet" description="Finish a course and claim your certificate from the course's Grades page." action={<ButtonLink href="/grades" variant="secondary">See your grades</ButtonLink>} />
         </Card>
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+        <List>
           {items.map((item) => (
             <li key={item._id}>
-              <Link href={`/verify/${item.code}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 transition-colors hover:bg-muted">
-                <span>
-                  <span className="block text-xs text-muted-foreground">{typeLabel(item.type)}</span>
-                  <span className="block font-medium text-foreground">{item.title}</span>
-                  <span className="block text-xs text-muted-foreground">{item.number}, issued {DATE.format(new Date(item.issuedAt))}</span>
+              <RowLink href={`/verify/${item.code}`}>
+                <RowText title={item.title} detail={`${typeLabel(item.type)} ${item.number}, issued ${DATE.format(new Date(item.issuedAt))}`} />
+                <span className="shrink-0 text-sm">
+                  {item.status === "revoked" ? <Badge tone="danger" dot>Revoked</Badge> : <span className="text-foreground">View and print</span>}
                 </span>
-                {item.status === "revoked" ? <Badge tone="danger">Revoked</Badge> : <span className="text-sm font-medium text-primary">View and print</span>}
-              </Link>
+              </RowLink>
             </li>
           ))}
-        </ul>
+        </List>
       )}
     </>
   );

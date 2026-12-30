@@ -4,7 +4,7 @@ import { Check, Flag, Lock } from "./icons";
 
 /**
  * The skill path: connected nodes that show progress through skills,
- * prerequisite courses or lessons. The signature element of the design.
+ * prerequisite courses or lessons. Used wherever order matters.
  */
 export type PathStepStatus = "done" | "current" | "upcoming" | "locked" | "goal";
 

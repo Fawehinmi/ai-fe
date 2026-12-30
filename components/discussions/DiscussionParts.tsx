@@ -40,7 +40,7 @@ export function MarkdownField({
               role="tab"
               aria-selected={(tab === "Preview") === preview}
               onClick={() => setPreview(tab === "Preview")}
-              className={cn("rounded px-2.5 py-1 font-medium", (tab === "Preview") === preview ? "bg-primary-soft text-primary" : "text-muted-foreground")}
+              className={cn("rounded px-2.5 py-1 font-medium", (tab === "Preview") === preview ? "bg-muted text-foreground" : "text-muted-foreground")}
             >
               {tab}
             </button>
@@ -61,7 +61,7 @@ export function MarkdownField({
 
 export function StaffBadge({ label }: { label: string | null }) {
   if (!label) return null;
-  return <Badge tone="primary">{label}</Badge>;
+  return <Badge>{label}</Badge>;
 }
 
 export function ReportDialog({ open, onClose, threadId, replyId }: { open: boolean; onClose: () => void; threadId: string; replyId?: string }) {

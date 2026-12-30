@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Alert, Badge, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
+import { Facts, Alert, Badge, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
 import { TextArea } from "@/components/ui/TextArea";
 import { FilePickButton, UploadProgress } from "@/components/admin/FilePickButton";
 import { Markdown } from "@/components/learn/Markdown";
@@ -22,15 +22,6 @@ import {
   type SubmittedLink,
 } from "@/lib/api/learner-submissions";
 import { formatBytes, uploadSigned } from "@/lib/upload";
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium text-foreground">{value}</dd>
-    </div>
-  );
-}
 
 export function SubmissionActivity({ activity: summary }: { activity: LearnerActivity }) {
   const [view, setView] = useState<MySubmissionView | null>(null);
@@ -68,40 +59,42 @@ export function SubmissionActivity({ activity: summary }: { activity: LearnerAct
 
   return (
     <div className="space-y-8">
-      <dl className="grid grid-cols-2 gap-4 rounded-md border border-border bg-surface p-4 sm:grid-cols-4">
-        <Fact label="Marks" value={String(activity.maxPoints)} />
-        <Fact label="Due" value={view.dueAt ? formatWhen(view.dueAt) : "No deadline"} />
-        <Fact
-          label="Late work"
-          value={activity.latePolicy.allowLate ? `${activity.latePolicy.penaltyPerDay}% off a day, up to ${activity.latePolicy.maxPenalty}%` : "Not accepted"}
-        />
-        <Fact
-          label="Hand in"
-          value={[
-            rules.allowFiles ? `up to ${rules.maxFiles} file${rules.maxFiles === 1 ? "" : "s"}` : null,
-            rules.allowLinks ? "links" : null,
-            rules.allowText ? "text" : null,
-          ]
-            .filter(Boolean)
-            .join(", ")}
-        />
-      </dl>
+      <Facts
+        items={[
+          { label: "Marks", value: activity.maxPoints },
+          { label: "Due", value: view.dueAt ? formatWhen(view.dueAt) : "No deadline" },
+          {
+            label: "Late work",
+            value: activity.latePolicy.allowLate ? `${activity.latePolicy.penaltyPerDay}% off a day, up to ${activity.latePolicy.maxPenalty}%` : "Not accepted",
+          },
+          {
+            label: "Hand in",
+            value: [
+              rules.allowFiles ? `up to ${rules.maxFiles} file${rules.maxFiles === 1 ? "" : "s"}` : null,
+              rules.allowLinks ? "links" : null,
+              rules.allowText ? "text" : null,
+            ]
+              .filter(Boolean)
+              .join(", "),
+          },
+        ]}
+      />
 
       {activity.instructions.trim() && <Markdown source={activity.instructions} />}
 
       {activity.rubric.length > 0 && (
         <section aria-label="How it's marked">
           <h2 className="mb-3 text-base font-semibold text-foreground">How it&apos;s marked</h2>
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {activity.rubric.map((criterion) => (
               <li key={criterion._id} className="px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="text-sm font-medium text-foreground">{criterion.title}</p>
-                  <span className="shrink-0 text-xs text-muted-foreground">{criterion.maxPoints} marks</span>
+                  <span className="shrink-0 text-sm text-muted-foreground">{criterion.maxPoints} marks</span>
                 </div>
                 {criterion.description && <p className="mt-0.5 text-sm text-muted-foreground">{criterion.description}</p>}
                 {criterion.levels.length > 0 && (
-                  <p className="mt-1 text-xs text-muted-foreground">{criterion.levels.map((level) => `${level.label} ${level.points}`).join(", ")}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{criterion.levels.map((level) => `${level.label} ${level.points}`).join(", ")}</p>
                 )}
               </li>
             ))}
@@ -170,7 +163,7 @@ function GradeCard({ view }: { view: MySubmissionView }) {
   const grade = view.submission!.grade!;
   const rubric = view.activity.rubric;
   return (
-    <section aria-label="Your grade" className="space-y-4 rounded-md border border-border bg-surface p-5">
+    <section aria-label="Your grade" className="space-y-4 rounded-lg border border-border bg-surface p-5">
       <div className="flex flex-wrap items-baseline gap-3">
         <p className="text-3xl font-semibold tabular-nums text-foreground">{grade.percent}%</p>
         <p className="text-muted-foreground">
@@ -273,7 +266,7 @@ function HandInForm({
   const accept = rules.acceptedFormats.length ? rules.acceptedFormats.map((format) => `.${format}`).join(",") : undefined;
 
   return (
-    <form onSubmit={submit} className="space-y-6 rounded-md border border-border bg-surface p-5">
+    <form onSubmit={submit} className="space-y-6 rounded-lg border border-border bg-surface p-5">
       <h2 className="text-base font-semibold text-foreground">{initial ? "Hand in again" : "Hand in your work"}</h2>
 
       {view.latePenaltyIfNow > 0 && (
@@ -284,7 +277,7 @@ function HandInForm({
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium text-foreground">Files</legend>
           {rules.acceptedFormats.length > 0 && (
-            <p className="text-xs text-muted-foreground">Accepted: {rules.acceptedFormats.map((format) => format.toUpperCase()).join(", ")}</p>
+            <p className="text-sm text-muted-foreground">Accepted: {rules.acceptedFormats.map((format) => format.toUpperCase()).join(", ")}</p>
           )}
           {files.length > 0 && (
             <ul className="divide-y divide-border rounded-md border border-border">
@@ -292,7 +285,7 @@ function HandInForm({
                 <li key={file.url} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0">
                     <span className="block truncate text-sm text-foreground">{file.name}</span>
-                    {file.sizeBytes ? <span className="block text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</span> : null}
+                    {file.sizeBytes ? <span className="block text-sm text-muted-foreground">{formatBytes(file.sizeBytes)}</span> : null}
                   </span>
                   <Button type="button" size="sm" variant="ghost" onClick={() => setFiles((current) => current.filter((item) => item.url !== file.url))}>
                     Remove
@@ -312,7 +305,7 @@ function HandInForm({
       {rules.allowLinks && (
         <fieldset className="space-y-2">
           <legend className="mb-1 text-sm font-medium text-foreground">Links</legend>
-          <p className="text-xs text-muted-foreground">GitHub repository, Colab notebook, or a demo video on YouTube or Google Drive.</p>
+          <p className="text-sm text-muted-foreground">GitHub repository, Colab notebook, or a demo video on YouTube or Google Drive.</p>
           {links.map((link, index) => (
             <div key={index} className="grid gap-2 sm:grid-cols-[1fr_10rem_auto]">
               <Input
@@ -347,7 +340,7 @@ function HandInForm({
             Written answer
           </label>
           <TextArea id="work-text" rows={8} value={text} onChange={(event) => setText(event.target.value)} />
-          <p className="text-xs text-muted-foreground">You can use Markdown for headings, lists and code.</p>
+          <p className="text-sm text-muted-foreground">You can use Markdown for headings, lists and code.</p>
         </div>
       )}
 
@@ -414,7 +407,7 @@ function PeerSection({
           </Button>
         ) : null}
       </div>
-      {overview.openTaskExpiresAt && <p className="text-xs text-muted-foreground">Finish it by {formatWhen(overview.openTaskExpiresAt)}.</p>}
+      {overview.openTaskExpiresAt && <p className="text-sm text-muted-foreground">Finish it by {formatWhen(overview.openTaskExpiresAt)}.</p>}
 
       {overview.peerFallback && <Alert tone="info">Peer review is taking longer than usual, so an instructor will mark your project.</Alert>}
 
@@ -423,13 +416,13 @@ function PeerSection({
           <h3 className="text-sm font-semibold text-foreground">Reviews of your project</h3>
           <ol className="space-y-3">
             {overview.received.map((review, index) => (
-              <li key={index} className="rounded-md border border-border bg-surface p-4">
+              <li key={index} className="rounded-lg border border-border bg-surface p-4">
                 <div className="flex justify-between gap-3 text-sm">
                   <span className="font-medium text-foreground">Classmate {index + 1}</span>
                   {review.points !== null && <span className="tabular-nums text-foreground">{review.points} marks</span>}
                 </div>
                 {review.rubricScores.length > 0 && (
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-sm text-muted-foreground">
                     {review.rubricScores
                       .map((score) => `${rubricTitles.find((item) => item._id === String(score.criterionId))?.title ?? "Criterion"} ${score.points}`)
                       .join(", ")}

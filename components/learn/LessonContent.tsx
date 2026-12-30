@@ -33,7 +33,7 @@ function FileFrame({ url, title, name }: { url: string; title: string; name?: st
         className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
       >
         <Download className="size-4" />
-        {src ? "Download" : "Download"} {name || "the file"}
+        Download {name || "the file"}
       </a>
     </div>
   );
@@ -61,12 +61,12 @@ export function LessonContent({ lesson }: { lesson: Lesson }) {
     <div className="space-y-8">
       {lesson.contentType === "video" &&
         (lesson.videoUrl ? (
-          <video src={lesson.videoUrl} controls preload="metadata" className="aspect-video w-full rounded-md bg-black" />
+          <video src={lesson.videoUrl} controls preload="metadata" className="aspect-video w-full rounded-lg bg-black" />
         ) : lesson.embedUrl ? (
           <iframe
             src={lesson.embedUrl}
             title={lesson.title}
-            className="aspect-video w-full rounded-md border border-border"
+            className="aspect-video w-full rounded-lg border border-border"
             allow="accelerometer; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
           />
@@ -81,7 +81,7 @@ export function LessonContent({ lesson }: { lesson: Lesson }) {
           href={lesson.externalUrl}
           target="_blank"
           rel="noreferrer"
-          className="flex items-center justify-between gap-4 rounded-md border border-border p-4 transition-colors hover:border-border-strong"
+          className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface p-4 transition-colors hover:bg-muted"
         >
           <span className="min-w-0">
             <span className="block font-medium text-foreground">Open the resource</span>
@@ -95,7 +95,7 @@ export function LessonContent({ lesson }: { lesson: Lesson }) {
 
       {lesson.contentType === "lab" && lesson.fileUrl && (
         <div className="space-y-2">
-          <h2 className="text-lg font-semibold text-foreground">Lab manual</h2>
+          <h2 className="text-base font-semibold text-foreground">Lab manual</h2>
           <FileFrame url={lesson.fileUrl} title={`${lesson.title} lab manual`} name={lesson.fileName} />
         </div>
       )}
@@ -116,7 +116,7 @@ export function LessonContent({ lesson }: { lesson: Lesson }) {
           {lesson.hasSolution &&
             (solution ? (
               <div className="space-y-3">
-                <h2 className="text-lg font-semibold text-foreground">Solution</h2>
+                <h2 className="text-base font-semibold text-foreground">Solution</h2>
                 {solution.solutionContent && <Markdown source={solution.solutionContent} />}
                 {solution.solutionUrl && (
                   <a href={solution.solutionUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
@@ -143,19 +143,19 @@ export function LessonContent({ lesson }: { lesson: Lesson }) {
       {(lesson.attachments?.length ?? 0) > 0 && (
         <section aria-label="Files for this lesson" className="border-t border-border pt-6">
           <h2 className="text-base font-semibold text-foreground">Files for this lesson</h2>
-          <ul className="mt-3 divide-y divide-border">
+          <ul className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {lesson.attachments!.map((attachment) => (
               <li key={attachment._id}>
-                <a href={attachment.url} target="_blank" rel="noreferrer" className="group flex items-center justify-between gap-4 py-3">
+                <a href={attachment.url} target="_blank" rel="noreferrer" className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-muted">
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-foreground group-hover:text-primary">{attachment.title}</span>
+                    <span className="block truncate text-sm font-medium text-foreground group-hover:text-foreground">{attachment.title}</span>
                     <span className="block text-xs text-muted-foreground">
                       {[ATTACHMENT_KIND_LABELS[attachment.kind] ?? "File", attachment.format?.toUpperCase(), attachment.sizeBytes ? formatBytes(attachment.sizeBytes) : null]
                         .filter(Boolean)
                         .join(", ")}
                     </span>
                   </span>
-                  <Download className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                  <Download className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
                 </a>
               </li>
             ))}

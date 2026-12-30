@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Alert, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
-import { ChevronLeft } from "@/components/ui/icons";
+import { BackLink, Alert, Button, Card, ErrorState, Input, PageLoader, useErrorDialog } from "@/components/ui";
 import { TextArea } from "@/components/ui/TextArea";
 import { emptyRubricValues, RubricScorer, rubricComplete, rubricScores, rubricTotal, type RubricValues } from "@/components/grading/RubricScorer";
 import { Markdown } from "@/components/learn/Markdown";
@@ -44,12 +42,7 @@ export default function PeerReviewPage() {
     load();
   }, [load]);
 
-  const back = (
-    <Link href={`/activities/${id}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="size-4" />
-      Back to the project
-    </Link>
-  );
+  const back = <BackLink href={`/activities/${id}`}>Back to the project</BackLink>;
 
   if (failed) {
     return (
@@ -88,7 +81,7 @@ export default function PeerReviewPage() {
       {back}
       <header className="mb-6">
         <p className="text-sm text-muted-foreground">Peer review</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{activity.title}</h1>
+        <h1 className="mt-1 text-2xl font-semibold text-foreground">{activity.title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {task.status === "completed"
             ? "You've handed in this review."
@@ -112,7 +105,7 @@ export default function PeerReviewPage() {
           )}
         </section>
 
-        <aside aria-label="Your review" className="space-y-5 rounded-md border border-border bg-surface p-5 lg:sticky lg:top-20">
+        <aside aria-label="Your review" className="space-y-5 rounded-lg border border-border bg-surface p-5 lg:sticky lg:top-20">
           <div className="flex items-baseline justify-between">
             <h2 className="text-base font-semibold text-foreground">Your review</h2>
             <span className="text-sm tabular-nums text-muted-foreground">

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Badge, Button, ButtonLink, Card, EmptyState, ErrorState, Input, PageHeader, PageLoader, useErrorDialog, type BadgeTone } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, EmptyState, ErrorState, Input, PageHeader, PageLoader, Panel, useErrorDialog, type BadgeTone } from "@/components/ui";
 import { CalendarDays } from "@/components/ui/icons-extra";
 import {
   ATTENDANCE_LABELS,
@@ -90,26 +90,6 @@ export default function SchedulePage() {
     <>
       {header}
 
-      {attendance.filter((entry) => entry.rate !== null).length > 0 && (
-        <ul className="mb-8 space-y-2">
-          {attendance
-            .filter((entry) => entry.rate !== null)
-            .map((entry) => (
-              <li key={entry.cohortId} className="flex items-center gap-3 text-sm">
-                <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                  <span className={cn("block h-full", (entry.rate ?? 0) < 75 ? "bg-danger" : "bg-success")} style={{ width: `${entry.rate}%` }} />
-                </span>
-                <span className="text-foreground">
-                  {entry.rate}% attendance in {entry.cohortName}
-                </span>
-                <span className="text-muted-foreground">
-                  ({entry.present + entry.late} of {entry.sessionsHeld - entry.excused} classes)
-                </span>
-              </li>
-            ))}
-        </ul>
-      )}
-
       {items.length === 0 ? (
         <Card>
           <EmptyState
@@ -133,7 +113,7 @@ export default function SchedulePage() {
           {past.length > 0 && (
             <section aria-label="Earlier">
               <h2 className="mb-3 text-base font-semibold text-foreground">Earlier</h2>
-              <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+              <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
                 {past.map((session) => (
                   <li key={session._id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <span className="min-w-0">
@@ -167,6 +147,26 @@ export default function SchedulePage() {
           )}
         </div>
       )}
+
+      {attendance.filter((entry) => entry.rate !== null).length > 0 && (
+        <ul className="mt-10 space-y-2">
+          {attendance
+            .filter((entry) => entry.rate !== null)
+            .map((entry) => (
+              <li key={entry.cohortId} className="flex items-center gap-3 text-sm">
+                <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <span className={cn("block h-full", (entry.rate ?? 0) < 75 ? "bg-danger" : "bg-success")} style={{ width: `${entry.rate}%` }} />
+                </span>
+                <span className="text-foreground">
+                  {entry.rate}% attendance in {entry.cohortName}
+                </span>
+                <span className="text-muted-foreground">
+                  ({entry.present + entry.late} of {entry.sessionsHeld - entry.excused} classes)
+                </span>
+              </li>
+            ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -178,38 +178,38 @@ function NextClass({ session, now, onCheckedIn }: { session: ScheduleItem; now: 
   const today = dayKey(session.startsAt) === dayKey(new Date(now).toISOString());
 
   return (
-    <Card className="border-primary">
-      <p className="text-sm font-medium text-primary">{now >= startsAt ? "Happening now" : today ? "Next class, today" : "Next class"}</p>
-      <h2 className="mt-1 text-xl font-semibold text-foreground">{session.title}</h2>
-      <p className="mt-1 text-muted-foreground">
+    <Panel aria-label="Next class">
+      <p className="text-sm text-panel-muted">{now >= startsAt ? "Happening now" : today ? "Next class, today" : "Next class"}</p>
+      <h2 className="mt-1 text-xl font-semibold">{session.title}</h2>
+      <p className="mt-1 text-panel-muted">
         {formatDay(session.startsAt)}, {formatTimeRange(session.startsAt, session.endsAt)}
       </p>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="mt-1 text-sm text-panel-muted">
         {sessionCohortName(session)}
         {course ? `, ${course}` : ""}, {SESSION_MODE_LABELS[session.mode]}
         {session.venue && session.mode !== "online" ? `, ${session.venue}` : ""}
       </p>
-      {session.description && <p className="mt-3 whitespace-pre-line text-sm text-foreground">{session.description}</p>}
+      {session.description && <p className="mt-3 whitespace-pre-line text-sm">{session.description}</p>}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         {session.meetingUrl && session.mode !== "physical" && (
           joinOpen ? (
-            <ButtonLink href={session.meetingUrl} target="_blank" rel="noreferrer">
+            <ButtonLink variant="panel" size="lg" href={session.meetingUrl} target="_blank" rel="noreferrer">
               Join the class
             </ButtonLink>
           ) : (
-            <span className="text-sm text-muted-foreground">The Join button appears 30 minutes before the start.</span>
+            <span className="text-sm text-panel-muted">The Join button appears 30 minutes before the start.</span>
           )
         )}
         {session.materialsUrl && (
-          <a href={session.materialsUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary hover:underline">
+          <a href={session.materialsUrl} target="_blank" rel="noreferrer" className="text-sm text-panel-foreground underline underline-offset-4">
             Slides and notes
           </a>
         )}
       </div>
 
-      {isHappening(session, now) && <CheckIn session={session} onCheckedIn={onCheckedIn} />}
-    </Card>
+      {isHappening(session, now) && <CheckIn onPanel session={session} onCheckedIn={onCheckedIn} />}
+    </Panel>
   );
 }
 
@@ -223,8 +223,8 @@ function Agenda({ sessions, now, onCheckedIn }: { sessions: ScheduleItem[]; now:
     <ol className="space-y-6">
       {Array.from(days.entries()).map(([key, list]) => (
         <li key={key} className="grid gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
-          <p className="text-sm font-medium text-muted-foreground sm:pt-3">{formatDay(list[0].startsAt)}</p>
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <p className="text-sm text-muted-foreground sm:pt-3">{formatDay(list[0].startsAt)}</p>
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {list.map((session) => (
               <li key={session._id} className="px-4 py-3">
                 <p className="text-sm text-muted-foreground">{formatTimeRange(session.startsAt, session.endsAt)}</p>
@@ -246,14 +246,14 @@ function Agenda({ sessions, now, onCheckedIn }: { sessions: ScheduleItem[]; now:
   );
 }
 
-function CheckIn({ session, onCheckedIn }: { session: ScheduleItem; onCheckedIn: () => void }) {
+function CheckIn({ session, onCheckedIn, onPanel = false }: { session: ScheduleItem; onCheckedIn: () => void; onPanel?: boolean }) {
   const showError = useErrorDialog();
   const [code, setCode] = useState("");
   const [sending, setSending] = useState(false);
 
   if (session.myAttendance === "present" || session.myAttendance === "late" || session.myAttendance === "excused") {
     return (
-      <p className="mt-4 text-sm text-success">
+      <p className={cn("mt-4 text-sm", onPanel ? "text-panel-foreground" : "text-success")}>
         You&apos;re marked {ATTENDANCE_LABELS[session.myAttendance].toLowerCase()} for this class.
       </p>
     );
@@ -275,23 +275,23 @@ function CheckIn({ session, onCheckedIn }: { session: ScheduleItem; onCheckedIn:
   }
 
   return (
-    <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-2 border-t border-border pt-4">
+    <form onSubmit={submit} className={cn("mt-5 flex flex-wrap items-end gap-2 border-t pt-4", onPanel ? "border-white/20" : "border-border")}>
       <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium text-foreground">Check-in code</span>
+        <span className={cn("font-medium", onPanel ? "text-panel-foreground" : "text-foreground")}>Check-in code</span>
         <Input
           inputMode="numeric"
           autoComplete="off"
           maxLength={4}
           placeholder="4 digits"
-          className="w-32 text-center text-lg tabular-nums tracking-[0.3em]"
+          className="w-32 text-center tabular-nums tracking-[0.3em] placeholder:tracking-normal"
           value={code}
           onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 4))}
         />
       </label>
-      <Button type="submit" loading={sending} disabled={code.length !== 4}>
+      <Button type="submit" variant={onPanel ? "panel-outline" : "primary"} loading={sending} disabled={code.length !== 4}>
         Check in
       </Button>
-      {session.checkInOpen && <span className="pb-2.5 text-sm text-muted-foreground">Check-in is open now.</span>}
+      {session.checkInOpen && <span className={cn("pb-2.5 text-sm", onPanel ? "text-panel-muted" : "text-muted-foreground")}>Check-in is open now.</span>}
     </form>
   );
 }

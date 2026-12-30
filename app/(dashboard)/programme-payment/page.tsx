@@ -2,8 +2,8 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { ButtonLink, Card, ErrorState, PageLoader } from "@/components/ui";
-import { CheckCircle } from "@/components/ui/icons";
+import { ButtonLink, Card, ErrorState, Facts, PageLoader, Panel } from "@/components/ui";
+import { Check } from "@/components/ui/icons";
 import { ENROLLMENT_STATUS_LABELS, verifyProgrammePayment, type ProgrammePaymentSummary } from "@/lib/api/programme-enrollments";
 import { formatDate, formatMoney } from "@/lib/utils";
 
@@ -51,50 +51,39 @@ function PaymentResult() {
   }
   if (!summary) return <PageLoader label="Confirming your payment" />;
 
-  const fullyPaid = !summary.nextInstalment;
-
   return (
-    <Card className="mx-auto max-w-xl">
-      <div className="flex flex-col items-center py-6 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-success-soft text-success">
-          <CheckCircle className="size-6" />
-        </span>
-        <h1 className="mt-4 text-xl font-semibold text-foreground">Payment received</h1>
-        <p className="mt-2 max-w-md text-muted-foreground">
+    <div className="mx-auto max-w-2xl">
+      <Panel aria-label="Payment received">
+        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <Check className="size-6" />
+          Payment received
+        </h1>
+        <p className="mt-2 text-panel-muted">
           {summary.programme?.title ? `You're enrolled in ${summary.programme.title}.` : "Your payment was recorded."}{" "}
           {summary.accessExpiresAt ? `Your access runs until ${formatDate(summary.accessExpiresAt)}.` : ""}
         </p>
-
-        <dl className="mt-6 grid w-full grid-cols-2 gap-4 rounded-md border border-border p-4 text-left text-sm">
-          <div>
-            <dt className="text-muted-foreground">Status</dt>
-            <dd className="font-medium text-foreground">{ENROLLMENT_STATUS_LABELS[summary.status] ?? summary.status}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Paid so far</dt>
-            <dd className="font-medium text-foreground">
-              {formatMoney(summary.amountPaid)} of {formatMoney(summary.totalPrice)}
-            </dd>
-          </div>
-          {!fullyPaid && summary.nextInstalment && (
-            <div className="col-span-2">
-              <dt className="text-muted-foreground">Next payment</dt>
-              <dd className="font-medium text-foreground">
-                {formatMoney(summary.nextInstalment.amount)} due {formatDate(summary.nextInstalment.dueDate)}
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink href="/my-programmes">Go to your programmes</ButtonLink>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <ButtonLink href="/my-programmes" variant="panel" size="lg">
+            Go to your programmes
+          </ButtonLink>
           {summary.programme?.slug && (
-            <ButtonLink href={`/programmes/${summary.programme.slug}`} variant="secondary">
+            <ButtonLink href={`/programmes/${summary.programme.slug}`} variant="panel-outline" size="lg">
               See the courses
             </ButtonLink>
           )}
         </div>
-      </div>
-    </Card>
+      </Panel>
+
+      <Facts
+        className="mt-6"
+        items={[
+          { label: "Status", value: ENROLLMENT_STATUS_LABELS[summary.status] ?? summary.status },
+          { label: "Paid so far", value: `${formatMoney(summary.amountPaid)} of ${formatMoney(summary.totalPrice)}` },
+          ...(summary.nextInstalment
+            ? [{ label: "Next payment", value: `${formatMoney(summary.nextInstalment.amount)} due ${formatDate(summary.nextInstalment.dueDate)}` }]
+            : []),
+        ]}
+      />
+    </div>
   );
 }

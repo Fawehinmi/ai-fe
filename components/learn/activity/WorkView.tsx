@@ -18,17 +18,17 @@ export function WorkView({ files, links, text }: { files: SubmittedFile[]; links
   return (
     <div className="space-y-4">
       {files.length > 0 && (
-        <ul className="divide-y divide-border rounded-md border border-border">
+        <ul className="divide-y divide-border rounded-lg border border-border">
           {files.map((file) => (
             <li key={file.url}>
               <a href={file.url} target="_blank" rel="noreferrer" className="group flex items-center justify-between gap-3 px-3 py-2.5">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-foreground group-hover:text-primary">{file.name}</span>
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block truncate text-sm font-medium text-foreground group-hover:text-foreground">{file.name}</span>
+                  <span className="block text-sm text-muted-foreground">
                     {[file.format?.toUpperCase(), file.sizeBytes ? formatBytes(file.sizeBytes) : null].filter(Boolean).join(", ")}
                   </span>
                 </span>
-                <Download className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                <Download className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
               </a>
             </li>
           ))}
@@ -47,7 +47,7 @@ export function WorkView({ files, links, text }: { files: SubmittedFile[]; links
         </ul>
       )}
       {text.trim() && (
-        <div className="rounded-md border border-border p-4">
+        <div className="rounded-lg border border-border p-4">
           <Markdown source={text} />
         </div>
       )}

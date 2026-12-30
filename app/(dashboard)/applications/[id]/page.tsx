@@ -1,22 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Alert,
+  BackLink,
   Badge,
   Button,
   ButtonLink,
   Card,
   CardHeader,
+  Panel,
   ErrorState,
   PageHeader,
   PageLoader,
   useErrorDialog,
 } from "@/components/ui";
-import { ChevronLeft } from "@/components/ui/icons";
 import {
   APPLICATION_STATUS_LABELS,
   applicationCohort,
@@ -70,12 +70,7 @@ export default function ApplicationPage() {
     load();
   }, [load]);
 
-  const back = (
-    <Link href="/my-programmes" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="size-4" />
-      Your programmes
-    </Link>
-  );
+  const back = <BackLink href="/my-programmes">Your programmes</BackLink>;
 
   if (failed) {
     return (
@@ -152,7 +147,7 @@ export default function ApplicationPage() {
         description={cohort ? `${cohort.name} cohort, starting ${formatDate(cohort.startDate)}` : undefined}
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="-mt-4 mb-8 flex flex-wrap items-center gap-x-4 gap-y-1">
         <Badge tone={ended ? "danger" : application.status === "enrolled" || application.status === "admitted" ? "success" : "primary"} dot>
           {APPLICATION_STATUS_LABELS[application.status] ?? application.status}
         </Badge>
@@ -163,7 +158,7 @@ export default function ApplicationPage() {
         <ol className="mb-8 grid grid-cols-5 gap-2" aria-label="Application progress">
           {STEPS.map((step, index) => (
             <li key={step} className="flex flex-col gap-2">
-              <span className={cn("h-1.5 rounded-full", index <= current ? "bg-primary" : "bg-muted")} />
+              <span className={cn("h-1 rounded-full", index <= current ? "bg-primary" : "bg-muted")} />
               <span className={cn("text-xs", index === current ? "font-medium text-foreground" : "text-muted-foreground")}>{step}</span>
             </li>
           ))}
@@ -172,97 +167,99 @@ export default function ApplicationPage() {
 
       <div className="space-y-6">
         {application.status === "placement" && (
-          <Card>
-            <CardHeader title="Next: the placement test" />
-            <p className="mt-2 text-sm text-muted-foreground">
+          <Panel aria-label="Where your application is">
+            <h2 className="text-xl font-semibold">Next: the placement test</h2>
+            <p className="mt-2 max-w-2xl text-panel-muted">
               A few questions on the skills taught in each level of the programme. It takes about 15 minutes. Skip anything you
               haven&apos;t learned yet; there&apos;s no penalty. Your results decide where you start.
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <ButtonLink href={`/applications/${application._id}/placement`}>Take the placement test</ButtonLink>
-              <Button variant="ghost" loading={busy === "skip"} onClick={skipTest}>
+              <ButtonLink variant="panel" size="lg" href={`/applications/${application._id}/placement`}>Take the placement test</ButtonLink>
+              <Button size="lg" variant="panel-outline" loading={busy === "skip"} onClick={skipTest}>
                 Skip it and start at the beginning
               </Button>
             </div>
-          </Card>
+          </Panel>
         )}
 
         {application.status === "under_review" && (
-          <Card>
-            <CardHeader title="We're reviewing your application" />
-            <p className="mt-2 text-sm text-muted-foreground">We&apos;ll email you with a decision. You don&apos;t need to do anything now.</p>
+          <Panel aria-label="Where your application is">
+            <h2 className="text-xl font-semibold">We&apos;re reviewing your application</h2>
+            <p className="mt-2 max-w-2xl text-panel-muted">We&apos;ll email you with a decision. You don&apos;t need to do anything now.</p>
             {application.recommendedLevelName && (
-              <p className="mt-3 text-sm text-foreground">
+              <p className="mt-3 text-panel-foreground">
                 Based on your placement test, we suggest you start at <span className="font-medium">{application.recommendedLevelName}</span>.
               </p>
             )}
-          </Card>
+          </Panel>
         )}
 
         {application.status === "waitlisted" && (
-          <Card>
-            <CardHeader title="You're on the waiting list" />
-            <p className="mt-2 text-sm text-muted-foreground">If a place opens up in this cohort, we&apos;ll email you an offer.</p>
-          </Card>
+          <Panel aria-label="Where your application is">
+            <h2 className="text-xl font-semibold">You&apos;re on the waiting list</h2>
+            <p className="mt-2 max-w-2xl text-panel-muted">If a place opens up in this cohort, we&apos;ll email you an offer.</p>
+          </Panel>
         )}
 
         {application.status === "admitted" && enrollment && (
-          <Card>
-            <CardHeader title="You've been offered a place" />
-            <p className="mt-2 text-sm text-muted-foreground">
-              {application.startLevelName ? `You'll start at ${application.startLevelName}. ` : ""}
-              {application.offerExpiresAt ? `Pay by ${formatDate(application.offerExpiresAt)} to confirm your place.` : ""}
-            </p>
-
-            <table className="mt-4 w-full text-sm">
-              <thead>
-                <tr className="text-left text-muted-foreground">
-                  <th className="pb-2 font-medium">Payment</th>
-                  <th className="pb-2 font-medium">Due</th>
-                  <th className="pb-2 text-right font-medium">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {enrollment.instalments.map((instalment) => (
-                  <tr key={instalment.number}>
-                    <td className="py-2 text-foreground">
-                      {enrollment.instalments.length > 1 ? `Part ${instalment.number}` : "Full fee"}
-                      {instalment.paidAt ? " (paid)" : ""}
-                    </td>
-                    <td className="py-2 text-muted-foreground">{formatDate(instalment.dueDate)}</td>
-                    <td className="py-2 text-right tabular-nums text-foreground">{formatMoney(instalment.amount)}</td>
+          <>
+            <Panel aria-label="Where your application is">
+              <h2 className="text-xl font-semibold">You&apos;ve been offered a place</h2>
+              <p className="mt-2 text-panel-muted">
+                {application.startLevelName ? `You'll start at ${application.startLevelName}. ` : ""}
+                {application.offerExpiresAt ? `Pay by ${formatDate(application.offerExpiresAt)} to confirm your place.` : ""}
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {next && (
+                  <Button variant="panel" size="lg" loading={busy === "pay"} onClick={accept}>
+                    Accept and pay {formatMoney(next.amount)}
+                  </Button>
+                )}
+                <ButtonLink href={`/admission-letter/${application._id}`} variant="panel-outline" size="lg">
+                  View offer letter
+                </ButtonLink>
+              </div>
+            </Panel>
+            <Card padding="none" className="px-5">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-muted-foreground">
+                    <th className="py-3 font-normal">Payment</th>
+                    <th className="py-3 font-normal">Due</th>
+                    <th className="py-3 text-right font-normal">Amount</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="mt-5 flex flex-wrap gap-2">
-              {next && (
-                <Button loading={busy === "pay"} onClick={accept}>
-                  Accept and pay {formatMoney(next.amount)}
-                </Button>
-              )}
-              <ButtonLink href={`/admission-letter/${application._id}`} variant="secondary">
-                View offer letter
-              </ButtonLink>
-            </div>
-          </Card>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {enrollment.instalments.map((instalment) => (
+                    <tr key={instalment.number}>
+                      <td className="py-3 text-foreground">
+                        {enrollment.instalments.length > 1 ? `Part ${instalment.number}` : "Full fee"}
+                        {instalment.paidAt ? " (paid)" : ""}
+                      </td>
+                      <td className="py-3 text-muted-foreground">{formatDate(instalment.dueDate)}</td>
+                      <td className="py-3 text-right tabular-nums text-foreground">{formatMoney(instalment.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          </>
         )}
 
         {application.status === "enrolled" && (
-          <Card>
-            <CardHeader title="You're in" />
-            <p className="mt-2 text-sm text-muted-foreground">
+          <Panel aria-label="Where your application is">
+            <h2 className="text-xl font-semibold">You&apos;re in</h2>
+            <p className="mt-2 max-w-2xl text-panel-muted">
               Your place is confirmed{application.startLevelName ? ` and you start at ${application.startLevelName}` : ""}.
               {cohort ? ` Your cohort starts on ${formatDate(cohort.startDate)}.` : ""}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <ButtonLink href="/my-programmes">Go to your programmes</ButtonLink>
-              <ButtonLink href={`/admission-letter/${application._id}`} variant="secondary">
+              <ButtonLink variant="panel" size="lg" href="/my-programmes">Go to your programmes</ButtonLink>
+              <ButtonLink href={`/admission-letter/${application._id}`} size="lg" variant="panel-outline">
                 Admission letter
               </ButtonLink>
             </div>
-          </Card>
+          </Panel>
         )}
 
         {ended && (
@@ -302,7 +299,7 @@ export default function ApplicationPage() {
                   <span className="text-foreground">{verdict.skillName}</span>
                   <span className="flex items-center gap-2">
                     <span className="tabular-nums text-muted-foreground">{verdict.total ? `${verdict.percentage}%` : "Skipped"}</span>
-                    {verdict.passed ? <Badge tone="success">Passed</Badge> : <Badge>Not yet</Badge>}
+                    <Badge tone={verdict.passed ? "success" : "neutral"} dot>{verdict.passed ? "Passed" : "Not yet"}</Badge>
                   </span>
                 </li>
               ))}

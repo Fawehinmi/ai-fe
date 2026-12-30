@@ -5,49 +5,29 @@ function split(name: string): { step: string; title: string } {
   return rest.length ? { step: step.trim(), title: rest.join(":").trim() } : { step: "", title: name };
 }
 
-/** The programme's levels as one connected path. The line draws itself once; skipped when motion is reduced. */
-export function LearningPath({ levels }: { levels: PathLevel[] }) {
+/** The programme's levels in order, one row each. */
+export function LearningPath({ levels, title }: { levels: PathLevel[]; title: string }) {
   if (!levels.length) return null;
   return (
-    <figure aria-label="The learning path" className="mt-14">
-      <style>{`
-        @keyframes aibbi-draw-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-        @keyframes aibbi-draw-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-        @keyframes aibbi-node { from { opacity: 0; } to { opacity: 1; } }
-        .aibbi-line-x { transform-origin: left; animation: aibbi-draw-x 1.1s cubic-bezier(.2,.7,.2,1) both; }
-        .aibbi-line-y { transform-origin: top; animation: aibbi-draw-y 1.1s cubic-bezier(.2,.7,.2,1) both; }
-        .aibbi-node { animation: aibbi-node .3s ease-out both; }
-        @media (prefers-reduced-motion: reduce) { .aibbi-line-x, .aibbi-line-y, .aibbi-node { animation: none; } }
-      `}</style>
-
-      <ol className="relative grid gap-8 lg:grid-cols-[repeat(var(--levels),minmax(0,1fr))] lg:gap-6" style={{ ["--levels" as string]: levels.length }}>
-        <span aria-hidden="true" className="aibbi-line-y absolute bottom-6 left-[7px] top-2 w-0.5 bg-primary lg:hidden" />
-        <span aria-hidden="true" className="aibbi-line-x absolute left-2 right-[12%] top-[7px] hidden h-0.5 bg-primary lg:block" />
-        {levels.map((level, index) => {
-          const { step, title } = split(level.name);
+    <section aria-labelledby="path" className="mx-auto grid max-w-6xl gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-16">
+      <div>
+        <h2 id="path" className="text-2xl font-semibold text-foreground sm:text-3xl">
+          {title}, level by level
+        </h2>
+        <p className="mt-3 text-muted-foreground">A short placement test decides where you start, so you never pay to repeat what you already know.</p>
+      </div>
+      <ol data-stagger className="divide-y divide-border border-y border-border">
+        {levels.map((level) => {
+          const { step, title: name } = split(level.name);
           return (
-            <li key={level._id} className="relative pl-8 lg:pl-0 lg:pt-8">
-              <span
-                aria-hidden="true"
-                className="aibbi-node absolute left-0 top-0.5 size-4 rounded-full border-2 border-primary bg-surface lg:top-0"
-                style={{ animationDelay: `${0.25 + index * 0.3}s` }}
-              />
-              {step && <p className="text-sm text-muted-foreground">{step}</p>}
-              <p className="text-lg font-semibold text-foreground">{title}</p>
-              {level.courses.length > 0 && (
-                <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-                  {level.courses.map((course) => (
-                    <li key={course}>{course}</li>
-                  ))}
-                </ul>
-              )}
+            <li key={level._id} className="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1.3fr)] sm:items-baseline">
+              <span className="text-sm tabular-nums text-muted-foreground">{step}</span>
+              <span className="font-medium text-foreground">{name}</span>
+              <span className="text-sm text-muted-foreground">{level.courses.join(", ")}</span>
             </li>
           );
         })}
       </ol>
-      <figcaption className="mt-8 max-w-xl border-l-2 border-primary pl-4 text-sm text-muted-foreground">
-        A short placement test decides where you start, so you never pay to repeat what you already know.
-      </figcaption>
-    </figure>
+    </section>
   );
 }
