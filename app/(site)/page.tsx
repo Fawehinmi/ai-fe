@@ -157,8 +157,7 @@ export default async function HomePage() {
     <LandingMotion>
       <section className="overflow-hidden border-b border-border bg-surface">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-10 pt-10 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-10 lg:py-16 xl:grid-cols-[30rem_minmax(0,1fr)] xl:py-20">
-          {/* The space below lines the words up with the recording, not with its Pause button */}
-          <div className="lg:pb-10">
+          <div>
             <h1 data-hero="title" className="text-wrap text-[2.25rem] font-semibold leading-[1.15] tracking-[-0.02em] text-foreground sm:text-5xl lg:text-[2.25rem] xl:text-[2.5rem]">
               {headline(hero?.headline || "Learn AI from the ground up")}
             </h1>

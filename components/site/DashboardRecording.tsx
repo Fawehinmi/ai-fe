@@ -62,31 +62,34 @@ export function DashboardRecording() {
   }
 
   return (
-    <div>
-      <div className="relative aspect-[13/24] overflow-hidden rounded-xl border border-border-strong/60 bg-background shadow-[0_24px_48px_-28px_rgb(20_20_21/0.25)] sm:aspect-[16/10]">
-        {FIRST_FRAMES.map(({ image, show }) => (
-          <Image key={image.src} src={image} alt="" fetchPriority="high" sizes="(min-width: 1152px) 1104px, 100vw" className={cn("absolute inset-0 size-full object-cover", show)} />
-        ))}
-        <video
-          ref={video}
-          muted
-          loop
-          playsInline
-          preload="none"
-          aria-label={DESCRIPTION}
-          onPlaying={() => {
-            setPlaying(true);
-            setStarted(true);
-          }}
-          onPause={() => setPlaying(false)}
-          className={cn("absolute inset-0 size-full object-cover", started ? "opacity-100" : "opacity-0")}
-        />
-      </div>
-      <div className="mt-3 flex justify-end text-sm">
-        <button type="button" onClick={toggle} className="-my-1 shrink-0 rounded-sm px-1 py-2 font-medium text-foreground underline-offset-4 hover:underline">
-          {playing ? "Pause" : "Play"}
-        </button>
-      </div>
+    <div className="relative aspect-[13/24] overflow-hidden rounded-xl border border-border-strong/60 bg-background shadow-[0_24px_48px_-28px_rgb(20_20_21/0.25)] sm:aspect-[16/10]">
+      {FIRST_FRAMES.map(({ image, show }) => (
+        <Image key={image.src} src={image} alt="" fetchPriority="high" sizes="(min-width: 1152px) 1104px, 100vw" className={cn("absolute inset-0 size-full object-cover", show)} />
+      ))}
+      <video
+        ref={video}
+        muted
+        loop
+        playsInline
+        preload="none"
+        aria-label={DESCRIPTION}
+        onPlaying={() => {
+          setPlaying(true);
+          setStarted(true);
+        }}
+        onPause={() => setPlaying(false)}
+        className={cn("absolute inset-0 size-full object-cover", started ? "opacity-100" : "opacity-0")}
+      />
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={playing ? "Pause the recording" : "Play the recording"}
+        className="absolute bottom-3 right-3 grid size-9 place-items-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80 focus-visible:outline-white"
+      >
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="size-4">
+          <path d={playing ? "M4 3h3v10H4zM9 3h3v10H9z" : "M5 3l8 5-8 5z"} />
+        </svg>
+      </button>
     </div>
   );
 }
