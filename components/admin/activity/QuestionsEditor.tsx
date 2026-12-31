@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button, Card, CardHeader, EmptyState, useErrorDialog } from "@/components/ui";
+import { MoveButtons } from "@/components/admin/MoveButtons";
 import { QuestionForm } from "@/components/admin/activity/QuestionForm";
 import {
   addQuestion,
@@ -69,31 +70,19 @@ export function QuestionsEditor({ activity, onChange }: { activity: Activity; on
               ) : (
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       {index + 1}. {QUESTION_KIND_LABELS[question.type]}, {question.points} mark{question.points === 1 ? "" : "s"}
                     </p>
-                    <p className="line-clamp-2 text-sm text-foreground">{question.text}</p>
+                    <p className="mt-0.5 line-clamp-2 text-foreground">{question.text}</p>
                   </div>
                   <div className="flex shrink-0 gap-1">
-                    <Button size="sm" variant="ghost" aria-label="Move up" disabled={index === 0 || busy !== null} onClick={() => move(index, -1)}>
-                      Up
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label="Move down"
-                      disabled={index === activity.questions.length - 1 || busy !== null}
-                      onClick={() => move(index, 1)}
-                    >
-                      Down
-                    </Button>
+                    <MoveButtons name={`question ${index + 1}`} first={index === 0} last={index === activity.questions.length - 1} disabled={busy !== null} onMove={(delta) => move(index, delta)} />
                     <Button size="sm" variant="ghost" onClick={() => setEditing(question._id)}>
                       Edit
                     </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="text-danger"
+                      variant="danger-ghost"
                       disabled={busy === question._id}
                       onClick={() => run(question._id, () => removeQuestion(activity._id, question._id), "Question removed")}
                     >
@@ -111,7 +100,7 @@ export function QuestionsEditor({ activity, onChange }: { activity: Activity; on
         {editing === "new" ? (
           <QuestionForm saving={busy === "save"} submitLabel="Add question" onSubmit={save} onCancel={() => setEditing(null)} />
         ) : (
-          <Button variant="secondary" size="sm" disabled={editing !== null} onClick={() => setEditing("new")}>
+          <Button variant="outline" size="sm" disabled={editing !== null} onClick={() => setEditing("new")}>
             Add a question
           </Button>
         )}

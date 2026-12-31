@@ -9,7 +9,8 @@ import {
   Badge,
   Button,
   Card,
-  Chip,
+  Tab,
+  TabBar,
   EmptyState,
   ErrorState,
   Field,
@@ -149,6 +150,17 @@ function CoursesContent() {
         </Card>
       ) : (
         <>
+          <TabBar label="Course status">
+            <Tab selected={status === "all"} count={counts.all} onClick={() => setStatus("all")}>
+              All
+            </Tab>
+            <Tab selected={status === "published"} count={counts.published} onClick={() => setStatus("published")}>
+              Published
+            </Tab>
+            <Tab selected={status === "draft"} count={counts.draft} onClick={() => setStatus("draft")}>
+              Drafts
+            </Tab>
+          </TabBar>
           <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
             <div className="flex-1">
               <Input
@@ -173,17 +185,6 @@ function CoursesContent() {
                 </SelectInput>
               </div>
             )}
-            <div className="flex gap-2">
-              <Chip selected={status === "all"} count={counts.all} onClick={() => setStatus("all")}>
-                All
-              </Chip>
-              <Chip selected={status === "published"} count={counts.published} onClick={() => setStatus("published")}>
-                Published
-              </Chip>
-              <Chip selected={status === "draft"} count={counts.draft} onClick={() => setStatus("draft")}>
-                Drafts
-              </Chip>
-            </div>
           </div>
 
           {visible.length === 0 ? (

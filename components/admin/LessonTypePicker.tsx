@@ -14,7 +14,7 @@ interface LessonTypePickerProps {
 export function LessonTypePicker({ value, onChange, name = "lesson-type", disabled }: LessonTypePickerProps) {
   const types = NEW_LESSON_TYPES.includes(value) ? NEW_LESSON_TYPES : [...NEW_LESSON_TYPES, value];
   return (
-    <fieldset disabled={disabled} className="divide-y divide-border rounded-md border border-border">
+    <fieldset disabled={disabled} className="divide-y divide-border overflow-hidden rounded-lg border border-border">
       <legend className="sr-only">Lesson type</legend>
       {types.map((type) => (
         <label

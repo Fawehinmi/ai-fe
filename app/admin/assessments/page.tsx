@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, EmptyState, ErrorState, Input, PageHeader, PageLoader } from "@/components/ui";
-import { Search } from "@/components/ui/icons";
+import { ChevronRight, Search } from "@/components/ui/icons";
 import { ListChecks } from "@/components/ui/icons-extra";
 import { courseProgramme, getCourses, type Course } from "@/lib/api/courses";
 
@@ -63,7 +63,7 @@ export default function AssessmentsPage() {
           <div className="mb-4 max-w-md">
             <Input type="search" aria-label="Search courses" placeholder="Search courses" icon={<Search />} value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {visible.map((course) => {
               const programme = courseProgramme(course);
               return (
@@ -73,7 +73,7 @@ export default function AssessmentsPage() {
                       <span className="block truncate font-medium text-foreground">{course.title}</span>
                       <span className="block truncate text-sm text-muted-foreground">{programme ? programme.title : "Standalone course"}</span>
                     </span>
-                    <span className="shrink-0 text-sm text-primary">Open</span>
+                    <ChevronRight className="size-4 shrink-0 text-faint-foreground" />
                   </Link>
                 </li>
               );

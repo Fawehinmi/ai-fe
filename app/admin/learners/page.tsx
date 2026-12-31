@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Badge,
-  Button,
   Card,
-  Chip,
+  Tab,
+  TabBar,
   EmptyState,
   ErrorState,
+  Facts,
   Input,
   PageHeader,
   PageLoader,
-  Stat,
+  Pager,
   Table,
   TBody,
   TD,
@@ -20,7 +21,7 @@ import {
   TR,
   type BadgeTone,
 } from "@/components/ui";
-import { Search, Wallet } from "@/components/ui/icons";
+import { Search } from "@/components/ui/icons";
 import { UserCheck } from "@/components/ui/icons-extra";
 import { SelectInput } from "@/components/ui/SelectInput";
 import { cohortProgrammeId, listCohorts, type Cohort } from "@/lib/api/cohorts";
@@ -104,7 +105,6 @@ export default function LearnersPage() {
 
   const visibleCohorts = programmeId ? cohorts.filter((cohort) => cohortProgrammeId(cohort) === programmeId) : cohorts;
   const total = data?.total ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const allCount = Object.values(data?.statusCounts ?? {}).reduce((sum, count) => sum + (count ?? 0), 0);
 
   return (
@@ -112,15 +112,43 @@ export default function LearnersPage() {
       <PageHeader title="Learners" description="Everyone studying a programme, self-paced or in a cohort, with their payments and access." />
 
       {data && (
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
-          <Stat label="Learners" value={allCount} icon={<UserCheck />} />
-          <Stat label="Paid" value={formatMoney(data.totals.paid)} icon={<Wallet />} tone="success" />
-          <Stat label="Still owed" value={formatMoney(data.totals.outstanding)} icon={<Wallet />} hint="By learners who've started" />
-        </div>
+        <Facts
+          className="mb-6"
+          items={[
+            { label: "Learners", value: allCount },
+            { label: "Paid", value: formatMoney(data.totals.paid) },
+            { label: "Still owed by learners who've started", value: formatMoney(data.totals.outstanding) },
+          ]}
+        />
       )}
 
-      <div className="mb-5 space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row">
+      <TabBar label="Payment and access status">
+        <Tab
+          selected={status === ""}
+          count={allCount}
+          onClick={() => {
+            setStatus("");
+            setPage(1);
+          }}
+        >
+          Everyone
+        </Tab>
+        {STATUSES.map((value) => (
+          <Tab
+            key={value}
+            selected={status === value}
+            count={data?.statusCounts[value] ?? 0}
+            onClick={() => {
+              setStatus(value);
+              setPage(1);
+            }}
+          >
+            {ENROLLMENT_STATUS_LABELS[value]}
+          </Tab>
+        ))}
+      </TabBar>
+
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row">
           <div className="flex-1">
             <Input
               type="search"
@@ -180,32 +208,6 @@ export default function LearnersPage() {
               <option value="self_paced">Self-paced</option>
             </SelectInput>
           </div>
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          <Chip
-            selected={status === ""}
-            count={allCount}
-            onClick={() => {
-              setStatus("");
-              setPage(1);
-            }}
-          >
-            Everyone
-          </Chip>
-          {STATUSES.map((value) => (
-            <Chip
-              key={value}
-              selected={status === value}
-              count={data?.statusCounts[value] ?? 0}
-              onClick={() => {
-                setStatus(value);
-                setPage(1);
-              }}
-            >
-              {ENROLLMENT_STATUS_LABELS[value]}
-            </Chip>
-          ))}
-        </div>
       </div>
 
       {failed ? (
@@ -275,19 +277,7 @@ export default function LearnersPage() {
             </TBody>
           </Table>
 
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span>
-              Showing {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, total)} of {total}
-            </span>
-            <div className="flex gap-2">
-              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
-                Previous
-              </Button>
-              <Button size="sm" variant="secondary" disabled={page >= lastPage} onClick={() => setPage((value) => value + 1)}>
-                Next
-              </Button>
-            </div>
-          </div>
+          <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
         </>
       )}
     </>

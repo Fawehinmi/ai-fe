@@ -121,7 +121,7 @@ export function RubricEditor({ activity, onChange }: { activity: Activity; onCha
                     Add a level
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" className="text-danger" onClick={() => setCriteria((current) => current.filter((_, position) => position !== index))}>
+                <Button size="sm" variant="danger-ghost" onClick={() => setCriteria((current) => current.filter((_, position) => position !== index))}>
                   Remove criterion
                 </Button>
               </div>

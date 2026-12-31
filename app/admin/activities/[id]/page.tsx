@@ -191,7 +191,7 @@ export default function ActivityEditorPage() {
                 </div>
               </div>
             ) : (
-              <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmDelete(true)}>
+              <Button size="sm" variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
                 Delete activity
               </Button>
             )}

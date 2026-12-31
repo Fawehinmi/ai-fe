@@ -125,8 +125,7 @@ export function LessonAttachmentsPanel({ lesson, onChange }: { lesson: Lesson; o
                 </div>
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="text-danger"
+                  variant="danger-ghost"
                   disabled={busyId === attachment._id}
                   onClick={() => change(attachment._id, () => removeLessonAttachment(lesson._id, attachment._id), "File removed")}
                 >

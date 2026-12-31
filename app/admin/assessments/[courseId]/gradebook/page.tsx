@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Card, Chip, EmptyState, ErrorState, Input, PageHeader, PageLoader, Stat, type BadgeTone } from "@/components/ui";
+import { Badge, Button, Card, Tab, TabBar, EmptyState, ErrorState, Facts, Input, PageHeader, PageLoader, type BadgeTone } from "@/components/ui";
 import { ChevronLeft, Search } from "@/components/ui/icons";
-import { Download, UserCheck } from "@/components/ui/icons-extra";
+import { Download } from "@/components/ui/icons-extra";
 import { SelectInput } from "@/components/ui/SelectInput";
 import { ACTIVITY_KIND_LABELS, CATEGORIES, CATEGORY_LABELS, type ActivityKind, type GradeCategory } from "@/lib/api/activities";
 import { cellText, getGradebook, LEARNER_STATUS_LABELS, type Gradebook, type GradebookRow, type GradeColumn, type LearnerStatus } from "@/lib/api/gradebook";
@@ -126,12 +126,26 @@ export default function GradebookPage() {
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-4">
-        <Stat label="Learners" value={book.summary.learners} icon={<UserCheck />} />
-        <Stat label="Average grade" value={book.summary.average === null ? "None yet" : `${book.summary.average}%`} />
-        <Stat label="At risk" value={book.summary.atRisk} tone={book.summary.atRisk ? "danger" : undefined} />
-        <Stat label="Passed" value={book.summary.passed} tone="success" />
-      </div>
+      <Facts
+        className="mb-6"
+        items={[
+          { label: "Learners", value: book.summary.learners },
+          { label: "Average grade", value: book.summary.average === null ? "None yet" : `${book.summary.average}%` },
+          { label: "At risk", value: <span className={book.summary.atRisk ? "text-danger" : undefined}>{book.summary.atRisk}</span> },
+          { label: "Passed", value: book.summary.passed },
+        ]}
+      />
+
+      <TabBar label="Learner status">
+        <Tab selected={status === ""} count={book.rows.length} onClick={() => setStatus("")}>
+          Everyone
+        </Tab>
+        {(["at_risk", "on_track", "passed", "failed"] as LearnerStatus[]).map((key) => (
+          <Tab key={key} selected={status === key} count={counts[key]} onClick={() => setStatus(key)}>
+            {LEARNER_STATUS_LABELS[key]}
+          </Tab>
+        ))}
+      </TabBar>
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
         {book.cohorts.length > 0 && (
@@ -149,16 +163,6 @@ export default function GradebookPage() {
         <div className="flex-1 lg:max-w-xs">
           <Input type="search" aria-label="Search learners" placeholder="Name, email or student ID" icon={<Search />} value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          <Chip selected={status === ""} count={book.rows.length} onClick={() => setStatus("")}>
-            Everyone
-          </Chip>
-          {(["at_risk", "on_track", "passed", "failed"] as LearnerStatus[]).map((key) => (
-            <Chip key={key} selected={status === key} count={counts[key]} onClick={() => setStatus(key)}>
-              {LEARNER_STATUS_LABELS[key]}
-            </Chip>
-          ))}
-        </div>
       </div>
 
       {book.columns.length === 0 ? (
@@ -170,28 +174,28 @@ export default function GradebookPage() {
           <EmptyState title="No learners match" description="Try another cohort, status or search." />
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border bg-surface">
+        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
           <table className="min-w-full border-separate border-spacing-0 text-sm">
             <thead>
-              <tr className="text-left text-xs text-muted-foreground">
-                <th scope="col" className="sticky left-0 z-10 min-w-[13rem] border-b border-r border-border bg-surface px-3 py-2.5 font-medium">
+              <tr className="text-left text-sm text-muted-foreground">
+                <th scope="col" className="sticky left-0 z-10 min-w-[13rem] border-b border-r border-border bg-surface px-3 py-3 font-normal">
                   Learner
                 </th>
-                <th scope="col" className="border-b border-border px-3 py-2.5 font-medium">
+                <th scope="col" className="border-b border-border px-3 py-3 font-normal">
                   Status
                 </th>
-                <th scope="col" className="border-b border-border px-3 py-2.5 text-right font-medium">
+                <th scope="col" className="border-b border-border px-3 py-3 text-right font-normal">
                   Grade
                 </th>
                 {categories.map((category) => (
-                  <th key={category} scope="col" className="whitespace-nowrap border-b border-border px-3 py-2.5 text-right font-medium">
+                  <th key={category} scope="col" className="whitespace-nowrap border-b border-border px-3 py-3 text-right font-normal">
                     {CATEGORY_LABELS[category]}
                   </th>
                 ))}
                 {book.columns.map((column) => (
-                  <th key={column.id} scope="col" title={`${column.title}, ${kindLabel(column)}`} className="border-b border-l border-border px-3 py-2.5 font-medium">
+                  <th key={column.id} scope="col" title={`${column.title}, ${kindLabel(column)}`} className="border-b border-l border-border px-3 py-3 font-normal">
                     <span className="block max-w-[8rem] truncate text-foreground">{column.title}</span>
-                    <span className="block text-[11px] font-normal">{kindLabel(column)}</span>
+                    <span className="block text-xs">{kindLabel(column)}</span>
                   </th>
                 ))}
               </tr>

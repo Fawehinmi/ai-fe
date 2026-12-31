@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Alert, Button, Card, CardHeader, ErrorState, Field, Input, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
+import { Alert, Button, Card, ErrorState, Field, FormSection, Input, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
 import { TextArea } from "@/components/ui/TextArea";
 import { getSettings, updateSettings, type PlatformSettings, type SettingsUpdate, type SocialKey } from "@/lib/api/settings";
 
@@ -181,10 +181,9 @@ export default function SettingsPage() {
     <>
       {header}
 
-      <div className="space-y-6">
-        <Card>
-          <CardHeader title="Institute" description="Shown on the public website and in emails." />
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <div>
+        <FormSection title="Institute" description="Shown on the public website and in emails.">
+          <div className="grid gap-4 sm:grid-cols-2">
             <TextField id="instituteName" label="Institute name" value={form.instituteName} onChange={(value) => set("instituteName", value)} />
             <TextField
               id="logoUrl"
@@ -200,11 +199,10 @@ export default function SettingsPage() {
               </Field>
             </div>
           </div>
-        </Card>
+        </FormSection>
 
-        <Card>
-          <CardHeader title="Contact" description="How people reach you. Shown on the contact page and in the footer." />
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <FormSection title="Contact" description="How people reach you. Shown on the contact page and in the footer.">
+          <div className="grid gap-4 sm:grid-cols-2">
             <TextField id="contactEmail" label="Email" type="email" value={form.contactEmail} onChange={(value) => set("contactEmail", value)} />
             <TextField id="phone" label="Phone" type="tel" value={form.phone} onChange={(value) => set("phone", value)} />
             <TextField
@@ -228,11 +226,10 @@ export default function SettingsPage() {
               </Field>
             </div>
           </div>
-        </Card>
+        </FormSection>
 
-        <Card>
-          <CardHeader title="Social links" description="Leave any you don't use empty." />
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <FormSection title="Social links" description="Leave any you don't use empty.">
+          <div className="grid gap-4 sm:grid-cols-2">
             {SOCIALS.map((social) => (
               <TextField
                 key={social.key}
@@ -244,11 +241,10 @@ export default function SettingsPage() {
               />
             ))}
           </div>
-        </Card>
+        </FormSection>
 
-        <Card>
-          <CardHeader title="Teaching defaults" description="Used for new courses. Each course can change these later." />
-          <div className="mt-5 grid gap-4 sm:grid-cols-4">
+        <FormSection title="Teaching defaults" description="Used for new courses. Each course can change these later.">
+          <div className="grid gap-4 sm:grid-cols-4">
             <TextField
               id="defaultPassMark"
               label="Pass mark (%)"
@@ -275,11 +271,10 @@ export default function SettingsPage() {
               The three weights must add up to 100% before you can save.
             </Alert>
           )}
-        </Card>
+        </FormSection>
 
-        <Card>
-          <CardHeader title="Numbering" description="The start of student IDs and certificate numbers." />
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <FormSection title="Numbering" description="The start of student IDs and certificate numbers.">
+          <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               id="studentIdPrefix"
               label="Student ID prefix"
@@ -295,7 +290,7 @@ export default function SettingsPage() {
               hint="Used at the start of every certificate number."
             />
           </div>
-        </Card>
+        </FormSection>
       </div>
 
       <div className="sticky bottom-0 mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-background py-4">

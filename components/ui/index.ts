@@ -16,3 +16,6 @@ export { Chip, SegmentedControl } from "./Segmented";
 export { PageLoader, Skeleton, Spinner } from "./Spinner";
 export { EmptyState, ErrorState } from "./States";
 export { Table, TBody, TD, TH, THead, TR } from "./Table";
+export { FormSection } from "./FormSection";
+export { Pager } from "./Pager";
+export { Tab, TabBar } from "./Tabs";

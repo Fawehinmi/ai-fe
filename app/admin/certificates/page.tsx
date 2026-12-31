@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
+import { Badge, Button, buttonClasses, Card, EmptyState, ErrorState, Field, Input, PageHeader, PageLoader, Pager, Table, TBody, TD, TH, THead, TR, useErrorDialog } from "@/components/ui";
 import { Search } from "@/components/ui/icons";
 import { Award } from "@/components/ui/icons-extra";
 import { Dialog } from "@/components/ui/Dialog";
@@ -54,7 +54,6 @@ export default function CertificatesRegisterPage() {
     }
   }
 
-  const lastPage = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <>
@@ -83,29 +82,43 @@ export default function CertificatesRegisterPage() {
       ) : data.items.length === 0 ? (
         <Card><EmptyState icon={<Award className="size-5" />} title="No certificates yet" description="Certificates appear here when learners complete courses or staff award them." /></Card>
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border bg-surface">
-          {data.items.map((item) => (
-            <li key={item._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-              <div className="min-w-0">
-                <p className="font-medium text-foreground">{item.recipientName} <span className="font-normal text-muted-foreground">{item.studentId}</span></p>
-                <p className="text-sm text-muted-foreground">{typeLabel(item.type)}, {item.title}</p>
-                <p className="text-xs text-muted-foreground">{item.number}, {DATE.format(new Date(item.issuedAt))}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {item.status === "revoked" ? <Badge tone="danger">Revoked</Badge> : <Badge tone="success" dot>Valid</Badge>}
-                <a href={`/verify/${item.code}`} target="_blank" className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-foreground hover:bg-muted">View</a>
-                {admin && item.status === "valid" && <Button size="sm" variant="ghost" className="text-danger" onClick={() => setRevoking(item)}>Revoke</Button>}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <Table>
+          <THead>
+            <tr>
+              <TH>Learner</TH>
+              <TH>Certificate</TH>
+              <TH>Number</TH>
+              <TH>Issued</TH>
+              <TH>Status</TH>
+              <TH align="right"><span className="sr-only">Actions</span></TH>
+            </tr>
+          </THead>
+          <TBody>
+            {data.items.map((item) => (
+              <TR key={item._id}>
+                <TD>
+                  <span className="block font-medium text-foreground">{item.recipientName}</span>
+                  <span className="block text-sm text-muted-foreground">{item.studentId}</span>
+                </TD>
+                <TD>
+                  <span className="block text-foreground">{item.title}</span>
+                  <span className="block text-sm text-muted-foreground">{typeLabel(item.type)}</span>
+                </TD>
+                <TD label="Number"><span className="whitespace-nowrap tabular-nums text-muted-foreground">{item.number}</span></TD>
+                <TD label="Issued"><span className="whitespace-nowrap text-muted-foreground">{DATE.format(new Date(item.issuedAt))}</span></TD>
+                <TD label="Status">{item.status === "revoked" ? <Badge tone="danger" dot>Revoked</Badge> : <Badge tone="success" dot>Valid</Badge>}</TD>
+                <TD align="right">
+                  <span className="flex gap-1 md:justify-end">
+                    {admin && item.status === "valid" && <Button size="sm" variant="danger-ghost" onClick={() => setRevoking(item)}>Revoke</Button>}
+                    <a href={`/verify/${item.code}`} target="_blank" className={buttonClasses({ size: "sm", variant: "secondary" })}>View</a>
+                  </span>
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
       )}
-      {lastPage > 1 && (
-        <div className="mt-4 flex justify-end gap-2">
-          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-          <Button size="sm" variant="secondary" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>Next</Button>
-        </div>
-      )}
+      {data && data.items.length > 0 && <Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
 
       <Dialog open={revoking !== null} onClose={() => setRevoking(null)} title="Revoke this certificate?">
         <div className="space-y-4">
@@ -113,7 +126,7 @@ export default function CertificatesRegisterPage() {
           <TextArea aria-label="Reason" placeholder="Reason, shown on the verification page" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setRevoking(null)}>Cancel</Button>
-            <Button className="bg-danger hover:bg-danger/90" loading={busy} disabled={!reason.trim()} onClick={revoke}>Revoke</Button>
+            <Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={revoke}>Revoke</Button>
           </div>
         </div>
       </Dialog>
@@ -170,7 +183,7 @@ function AwardDialog({ admin, onClose, onDone }: { admin: boolean; onClose: () =
         ) : (
           <div className="space-y-2">
             <Input aria-label="Find the learner" placeholder="Search by name or email" value={query} onChange={(event) => setQuery(event.target.value)} />
-            <ul className="divide-y divide-border rounded-md border border-border">
+            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
               {people.map((item) => (
                 <li key={item._id}>
                   <button type="button" onClick={() => setPerson(item)} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">

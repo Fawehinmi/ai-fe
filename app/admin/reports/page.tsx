@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Chip, EmptyState, ErrorState, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
+import { Badge, Button, buttonClasses, Card, Tab, TabBar, EmptyState, ErrorState, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
 import { Flag } from "@/components/ui/icons-extra";
 import { ReasonDialog } from "@/components/discussions/DiscussionParts";
 import { formatPostTime, listReports, resolveReport, type StaffReportItem } from "@/lib/api/discussions";
@@ -49,13 +49,13 @@ export default function ReportsPage() {
     <>
       <PageHeader title="Reports" description="Posts learners reported in the discussions you look after. Three reports hide a post automatically until you decide." />
 
-      <div className="mb-5 flex gap-2">
+      <TabBar label="Report status">
         {(["open", "resolved", "dismissed"] as Status[]).map((option) => (
-          <Chip key={option} selected={status === option} onClick={() => setStatus(option)}>
+          <Tab key={option} selected={status === option} onClick={() => setStatus(option)}>
             {option === "open" ? "Waiting" : option === "resolved" ? "Hidden" : "Dismissed"}
-          </Chip>
+          </Tab>
         ))}
-      </div>
+      </TabBar>
 
       {failed ? (
         <Card>
@@ -70,14 +70,14 @@ export default function ReportsPage() {
       ) : (
         <ul className="space-y-3">
           {items.map((item) => (
-            <li key={item.id} className="rounded-md border border-border bg-surface p-4">
+            <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     {item.isReply ? "A reply in" : "Thread"}: {item.threadTitle}
                   </p>
-                  <p className="mt-1 text-sm font-medium text-foreground">{item.authorName}</p>
-                  <p className="mt-1 text-sm text-foreground">{item.excerpt}</p>
+                  <blockquote className="mt-2 text-foreground">{item.excerpt}</blockquote>
+                  <p className="mt-1 text-sm text-muted-foreground">Posted by {item.authorName}</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <Badge tone="danger">
@@ -100,12 +100,12 @@ export default function ReportsPage() {
               </ul>
 
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link href={item.link} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted">
+                <Link href={item.link} className={buttonClasses({ size: "sm", variant: "secondary" })}>
                   Open the post
                 </Link>
                 {status === "open" && (
                   <>
-                    <Button size="sm" variant="secondary" className="text-danger" disabled={busy === item.id} onClick={() => setHiding(item)}>
+                    <Button size="sm" variant="danger" disabled={busy === item.id} onClick={() => setHiding(item)}>
                       Hide it
                     </Button>
                     <Button size="sm" variant="ghost" loading={busy === item.id} onClick={() => act(item, "dismiss")}>

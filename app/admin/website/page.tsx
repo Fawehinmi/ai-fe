@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Alert, Button, Card, ErrorState, Field, Input, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
+import { Alert, Button, Card, ErrorState, Field, Input, PageHeader, PageLoader, Tab, TabBar, useErrorDialog } from "@/components/ui";
+import { MoveButtons } from "@/components/admin/MoveButtons";
 import { SelectInput } from "@/components/ui/SelectInput";
 import { TextArea } from "@/components/ui/TextArea";
 import { MarkdownEditor } from "@/components/admin/MarkdownEditor";
 import { FAQ_GROUPS, getSiteContent, saveSiteContent, unfinished, type EditableSiteContent, type FaqGroup } from "@/lib/api/site-admin";
-import { cn } from "@/lib/utils";
 
-type Tab = "home" | "about" | "faqs" | "legal";
+type Part = "home" | "about" | "faqs" | "legal";
 type LegalKey = "privacy" | "terms" | "refunds";
 const LEGAL: { key: LegalKey; label: string; href: string }[] = [
   { key: "privacy", label: "Privacy notice", href: "/privacy" },
@@ -22,7 +22,7 @@ export default function WebsiteEditorPage() {
   const [saved, setSaved] = useState<EditableSiteContent | null>(null);
   const [draft, setDraft] = useState<EditableSiteContent | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Part>("home");
   const [legalKey, setLegalKey] = useState<LegalKey>("privacy");
   const [saving, setSaving] = useState(false);
 
@@ -45,7 +45,7 @@ export default function WebsiteEditorPage() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const update = (changes: Partial<EditableSiteContent>) => setDraft({ ...draft, ...changes });
   const legalText = LEGAL.map((page) => draft.legal[page.key]).join("\n");
-  const counts: Record<Tab, number> = {
+  const counts: Record<Part, number> = {
     home: unfinished(draft.hero.headline + draft.hero.intro),
     about: unfinished(draft.about),
     faqs: unfinished(draft.faqs.map((faq) => faq.answer).join("\n")),
@@ -67,7 +67,7 @@ export default function WebsiteEditorPage() {
     }
   }
 
-  const tabs: { key: Tab; label: string }[] = [
+  const tabs: { key: Part; label: string }[] = [
     { key: "home", label: "Home page" },
     { key: "about", label: "About" },
     { key: "faqs", label: "FAQs" },
@@ -78,24 +78,14 @@ export default function WebsiteEditorPage() {
     <>
       <PageHeader title="Website" description="The words on the public website. Contact details and socials come from Settings." />
 
-      <div className="mb-6 flex gap-1 overflow-x-auto border-b border-border" role="tablist">
+      <TabBar label="Part of the website">
         {tabs.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.key}
-            onClick={() => setTab(item.key)}
-            className={cn(
-              "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium",
-              tab === item.key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
+          <Tab key={item.key} selected={tab === item.key} onClick={() => setTab(item.key)}>
             {item.label}
-            {counts[item.key] > 0 && <span className="ml-1.5 rounded bg-warning-soft px-1.5 text-xs text-warning">{counts[item.key]}</span>}
-          </button>
+            {counts[item.key] > 0 && <span className="rounded-sm bg-warning-soft px-1.5 text-xs text-warning">{counts[item.key]}</span>}
+          </Tab>
         ))}
-      </div>
+      </TabBar>
 
       {counts[tab] > 0 && (
         <Alert tone="warning" className="mb-6">
@@ -140,17 +130,17 @@ export default function WebsiteEditorPage() {
                   </div>
                   <TextArea aria-label="Answer" placeholder="Answer" rows={3} value={faq.answer} onChange={(event) => change({ answer: event.target.value })} />
                   <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => {
-                      const list = [...draft.faqs];
-                      [list[index - 1], list[index]] = [list[index], list[index - 1]];
-                      update({ faqs: list });
-                    }}>Up</Button>
-                    <Button size="sm" variant="ghost" disabled={index === draft.faqs.length - 1} onClick={() => {
-                      const list = [...draft.faqs];
-                      [list[index + 1], list[index]] = [list[index], list[index + 1]];
-                      update({ faqs: list });
-                    }}>Down</Button>
-                    <Button size="sm" variant="ghost" className="text-danger" onClick={() => update({ faqs: draft.faqs.filter((_, position) => position !== index) })}>Remove</Button>
+                    <MoveButtons
+                      name={`question ${index + 1}`}
+                      first={index === 0}
+                      last={index === draft.faqs.length - 1}
+                      onMove={(delta) => {
+                        const list = [...draft.faqs];
+                        [list[index + delta], list[index]] = [list[index], list[index + delta]];
+                        update({ faqs: list });
+                      }}
+                    />
+                    <Button size="sm" variant="danger-ghost" onClick={() => update({ faqs: draft.faqs.filter((_, position) => position !== index) })}>Remove</Button>
                   </div>
                 </div>
               );
@@ -186,7 +176,7 @@ export default function WebsiteEditorPage() {
       </Card>
 
       {dirty && (
-        <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-3 border-t border-border bg-background/95 py-4 backdrop-blur">
+        <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-3 border-t border-border bg-background py-4">
           <span className="text-sm text-muted-foreground">Unsaved changes</span>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => setDraft(saved)}>Undo changes</Button>

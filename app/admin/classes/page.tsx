@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, ButtonLink, Card, Chip, EmptyState, ErrorState, PageHeader, PageLoader } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, Tab, TabBar, EmptyState, ErrorState, PageHeader, PageLoader } from "@/components/ui";
 import { Plus } from "@/components/ui/icons";
 import { Presentation } from "@/components/ui/icons-extra";
 import { SelectInput } from "@/components/ui/SelectInput";
@@ -89,7 +89,16 @@ export default function ClassesPage() {
         }
       />
 
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <TabBar label="Upcoming or past">
+        <Tab selected={range === "upcoming"} onClick={() => setRange("upcoming")}>
+          Upcoming
+        </Tab>
+        <Tab selected={range === "past"} onClick={() => setRange("past")}>
+          Past
+        </Tab>
+      </TabBar>
+
+      <div className="mb-6">
         <div className="sm:w-72">
           <SelectInput aria-label="Cohort" value={cohortId} onChange={(event) => setCohortId(event.target.value)}>
             <option value="">All your cohorts</option>
@@ -100,14 +109,6 @@ export default function ClassesPage() {
               </option>
             ))}
           </SelectInput>
-        </div>
-        <div className="flex gap-2">
-          <Chip selected={range === "upcoming"} onClick={() => setRange("upcoming")}>
-            Upcoming
-          </Chip>
-          <Chip selected={range === "past"} onClick={() => setRange("past")}>
-            Past
-          </Chip>
         </div>
       </div>
 
@@ -138,7 +139,7 @@ export default function ClassesPage() {
               <p className={cn("text-sm font-medium sm:pt-4", key === todayKey ? "text-primary" : "text-muted-foreground")}>
                 {key === todayKey ? "Today" : formatDay(list[0].startsAt)}
               </p>
-              <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+              <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
                 {list.map((session) => {
                   const course = sessionCourseTitle(session);
                   const attended = (session.attendance?.present ?? 0) + (session.attendance?.late ?? 0);

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Chip, EmptyState, ErrorState, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
+import { Badge, Button, buttonClasses, Card, Tab, TabBar, EmptyState, ErrorState, PageHeader, PageLoader, Pager, useErrorDialog } from "@/components/ui";
 import { Inbox } from "@/components/ui/icons-extra";
 import { TextArea } from "@/components/ui/TextArea";
 import { relativeTime } from "@/lib/api/notifications";
@@ -56,18 +56,17 @@ export default function EnquiriesPage() {
     }
   }
 
-  const lastPage = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <>
       <PageHeader title="Enquiries" description="Messages sent from the contact page." />
-      <div className="mb-5 flex gap-2 overflow-x-auto">
+      <TabBar label="Message status">
         {STATUS.map((option) => (
-          <Chip key={option.label} selected={status === option.value} count={option.value ? data?.statusCounts[option.value] ?? 0 : undefined} onClick={() => { setStatus(option.value); setPage(1); }}>
+          <Tab key={option.label} selected={status === option.value} count={option.value ? data?.statusCounts[option.value] ?? 0 : undefined} onClick={() => { setStatus(option.value); setPage(1); }}>
             {option.label}
-          </Chip>
+          </Tab>
         ))}
-      </div>
+      </TabBar>
 
       {failed ? (
         <Card><ErrorState title="Enquiries didn't load" onRetry={load} /></Card>
@@ -81,7 +80,7 @@ export default function EnquiriesPage() {
             const chat = item.phone ? whatsapp(item.phone) : null;
             const note = notes[item._id] ?? item.staffNote;
             return (
-              <li key={item._id} className="rounded-md border border-border bg-surface p-5">
+              <li key={item._id} className="rounded-lg border border-border bg-surface p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="font-semibold text-foreground">{item.name}</p>
@@ -98,53 +97,47 @@ export default function EnquiriesPage() {
                 </div>
                 <p className="mt-3 whitespace-pre-line text-foreground">{item.message}</p>
 
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <a
-                    href={`mailto:${item.email}?subject=${encodeURIComponent("Re: your message to AI-BBI")}`}
-                    className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted"
-                  >
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  <a href={`mailto:${item.email}?subject=${encodeURIComponent("Re: your message to AI-BBI")}`} className={buttonClasses({ size: "sm", variant: item.status === "new" ? "primary" : "outline" })}>
                     Reply by email
                   </a>
                   {chat && (
-                    <a href={chat} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted">
+                    <a href={chat} target="_blank" rel="noreferrer" className={buttonClasses({ size: "sm", variant: "outline" })}>
                       WhatsApp
                     </a>
                   )}
-                  {item.status !== "replied" && <Button size="sm" variant="secondary" disabled={busy === item._id} onClick={() => change(item, { status: "replied" }, "Marked as replied")}>Mark replied</Button>}
-                  {item.status !== "closed" ? (
-                    <Button size="sm" variant="ghost" disabled={busy === item._id} onClick={() => change(item, { status: "closed" }, "Closed")}>Close</Button>
-                  ) : (
-                    <Button size="sm" variant="ghost" disabled={busy === item._id} onClick={() => change(item, { status: "new" }, "Reopened")}>Reopen</Button>
-                  )}
+                  <span className="flex flex-wrap gap-1 sm:ml-auto">
+                    {item.status !== "replied" && <Button size="sm" variant="ghost" disabled={busy === item._id} onClick={() => change(item, { status: "replied" }, "Marked as replied")}>Mark as replied</Button>}
+                    {item.status !== "closed" ? (
+                      <Button size="sm" variant="ghost" disabled={busy === item._id} onClick={() => change(item, { status: "closed" }, "Closed")}>Close</Button>
+                    ) : (
+                      <Button size="sm" variant="ghost" disabled={busy === item._id} onClick={() => change(item, { status: "new" }, "Reopened")}>Reopen</Button>
+                    )}
+                  </span>
                 </div>
 
-                <div className="mt-4 space-y-2 border-t border-border pt-4">
-                  <TextArea aria-label="Private note" placeholder="Private note for staff" rows={2} value={note} onChange={(event) => setNotes((current) => ({ ...current, [item._id]: event.target.value }))} />
-                  {note !== item.staffNote && (
-                    <Button size="sm" variant="secondary" loading={busy === item._id} onClick={() => change(item, { staffNote: note }, "Note saved")}>Save note</Button>
-                  )}
-                  {item.handledBy && (
-                    <p className="text-xs text-muted-foreground">
-                      Last handled by {[item.handledBy.firstName, item.handledBy.lastName].filter(Boolean).join(" ")}
-                      {item.handledAt ? `, ${relativeTime(item.handledAt)}` : ""}
-                    </p>
-                  )}
-                </div>
+                <details className="mt-4 border-t border-border pt-3" open={Boolean(item.staffNote) || undefined}>
+                  <summary className="w-fit cursor-pointer rounded-md text-sm text-muted-foreground hover:text-foreground">{item.staffNote ? "Staff note" : "Add a staff note"}</summary>
+                  <div className="mt-3 space-y-2">
+                    <TextArea aria-label="Staff note" placeholder="Only staff see this" rows={2} value={note} onChange={(event) => setNotes((current) => ({ ...current, [item._id]: event.target.value }))} />
+                    {note !== item.staffNote && (
+                      <Button size="sm" variant="secondary" loading={busy === item._id} onClick={() => change(item, { staffNote: note }, "Note saved")}>Save note</Button>
+                    )}
+                  </div>
+                </details>
+                {item.handledBy && (
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    Last handled by {[item.handledBy.firstName, item.handledBy.lastName].filter(Boolean).join(" ")}
+                    {item.handledAt ? `, ${relativeTime(item.handledAt)}` : ""}
+                  </p>
+                )}
               </li>
             );
           })}
         </ul>
       )}
 
-      {lastPage > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
-          <span>Page {page} of {lastPage}</span>
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-            <Button size="sm" variant="secondary" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>Next</Button>
-          </div>
-        </div>
-      )}
+      {data && data.items.length > 0 && <Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
     </>
   );
 }

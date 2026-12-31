@@ -5,14 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Badge,
   ButtonLink,
-  Button,
   Card,
-  Chip,
+  Tab,
+  TabBar,
   EmptyState,
   ErrorState,
   Input,
   PageHeader,
   PageLoader,
+  Pager,
   Table,
   TBody,
   TD,
@@ -113,15 +114,29 @@ export default function ApplicationsPage() {
 
   const visibleCohorts = programmeId ? cohorts.filter((cohort) => cohortProgrammeId(cohort) === programmeId) : cohorts;
   const total = data?.total ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const allCount = Object.values(data?.statusCounts ?? {}).reduce((sum, count) => sum + (count ?? 0), 0);
 
   return (
     <>
       <PageHeader title="Applications" description="Applications to join cohorts. Review answers and placement results, then decide." />
 
-      <div className="mb-5 space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row">
+      <TabBar label="Application status">
+        {STATUS_FILTERS.map((filter) => (
+          <Tab
+            key={filter.value}
+            selected={status === filter.value}
+            count={filter.value === "all" ? allCount : (data?.statusCounts[filter.value] ?? 0)}
+            onClick={() => {
+              setStatus(filter.value);
+              setPage(1);
+            }}
+          >
+            {filter.label}
+          </Tab>
+        ))}
+      </TabBar>
+
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row">
           <div className="flex-1">
             <Input
               type="search"
@@ -167,22 +182,6 @@ export default function ApplicationsPage() {
               ))}
             </SelectInput>
           </div>
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {STATUS_FILTERS.map((filter) => (
-            <Chip
-              key={filter.value}
-              selected={status === filter.value}
-              count={filter.value === "all" ? allCount : (data?.statusCounts[filter.value] ?? 0)}
-              onClick={() => {
-                setStatus(filter.value);
-                setPage(1);
-              }}
-            >
-              {filter.label}
-            </Chip>
-          ))}
-        </div>
       </div>
 
       {failed ? (
@@ -255,19 +254,7 @@ export default function ApplicationsPage() {
             </TBody>
           </Table>
 
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span>
-              Showing {total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, total)} of {total}
-            </span>
-            <div className="flex gap-2">
-              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
-                Previous
-              </Button>
-              <Button size="sm" variant="secondary" disabled={page >= lastPage} onClick={() => setPage((value) => value + 1)}>
-                Next
-              </Button>
-            </div>
-          </div>
+          <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
         </>
       )}
     </>

@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
  */
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("overflow-hidden rounded-lg border border-border bg-surface", className)}>
-      <table className="w-full border-collapse text-left text-sm">{children}</table>
+    <div className={cn("overflow-x-auto rounded-lg border border-border bg-surface", className)}>
+      <table className="block w-full border-collapse text-left text-sm md:table">{children}</table>
     </div>
   );
 }
@@ -18,7 +18,7 @@ export function THead({ children }: { children: ReactNode }) {
 }
 
 export function TBody({ children }: { children: ReactNode }) {
-  return <tbody className="divide-y divide-border">{children}</tbody>;
+  return <tbody className="block divide-y divide-border md:table-row-group">{children}</tbody>;
 }
 
 export function TH({ children, align = "left", className }: { children?: ReactNode; align?: "left" | "right"; className?: string }) {
@@ -49,7 +49,7 @@ export function TD({ label, align = "left", className, children, ...props }: TDP
       )}
       {...props}
     >
-      {children}
+      {label ? <div className={cn("min-w-0 text-right", align === "left" && "md:text-left")}>{children}</div> : children}
     </td>
   );
 }

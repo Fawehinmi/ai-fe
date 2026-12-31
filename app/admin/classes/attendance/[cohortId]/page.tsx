@@ -98,7 +98,7 @@ export default function CohortAttendancePage() {
                   {learner.rate === null ? (
                     <span className="text-muted-foreground">No classes yet</span>
                   ) : (
-                    <span className="flex items-center gap-3">
+                    <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 md:justify-start">
                       <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                         <span
                           className={cn("block h-full", learner.rate < WATCH_BELOW ? "bg-danger" : "bg-success")}

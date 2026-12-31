@@ -87,7 +87,7 @@ export function QuestionForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-md border border-border bg-surface p-4">
+    <form onSubmit={submit} className="space-y-4 rounded-lg border border-border bg-surface p-4">
       <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
         <Field label="Type" htmlFor="question-type">
           <SelectInput id="question-type" value={type} onChange={(event) => changeType(event.target.value as QuestionKind)}>

@@ -8,13 +8,16 @@ import {
   Badge,
   Button,
   Card,
-  Chip,
   EmptyState,
   ErrorState,
   Field,
   Input,
   PageHeader,
   PageLoader,
+  Pager,
+  Select,
+  Tab,
+  TabBar,
   Table,
   TBody,
   TD,
@@ -122,67 +125,61 @@ export default function PeoplePage() {
 
   const filtersActive = Boolean(search) || role !== "all" || status !== "all";
   const total = data?.total ?? 0;
-  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(page * PAGE_SIZE, total);
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
 
   return (
     <>
       {header}
 
-      <div className="mb-5 space-y-3">
-        <Input
-          type="search"
-          aria-label="Search people"
-          placeholder="Search by name, email or student ID"
-          icon={<Search />}
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-        />
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          <Chip
-            selected={role === "all"}
+      <TabBar label="Role">
+        <Tab
+          selected={role === "all"}
+          onClick={() => {
+            setRole("all");
+            setPage(1);
+          }}
+        >
+          Everyone
+        </Tab>
+        {ROLE_CHOICES.map((choice) => (
+          <Tab
+            key={choice}
+            selected={role === choice}
+            count={data?.roleCounts[choice] ?? 0}
             onClick={() => {
-              setRole("all");
+              setRole(choice);
               setPage(1);
             }}
           >
-            Everyone
-          </Chip>
-          {ROLE_CHOICES.map((choice) => (
-            <Chip
-              key={choice}
-              selected={role === choice}
-              count={data?.roleCounts[choice] ?? 0}
-              onClick={() => {
-                setRole(choice);
-                setPage(1);
-              }}
-            >
-              {ROLE_PLURALS[choice]}
-            </Chip>
-          ))}
+            {ROLE_PLURALS[choice]}
+          </Tab>
+        ))}
+      </TabBar>
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+        <div className="flex-1">
+          <Input
+            type="search"
+            aria-label="Search people"
+            placeholder="Search by name, email or student ID"
+            icon={<Search />}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+          />
         </div>
-        <div className="flex gap-2">
-          {(
-            [
-              ["all", "Any status"],
-              ["active", "Active"],
-              ["inactive", "Deactivated"],
-            ] as [StatusFilter, string][]
-          ).map(([value, label]) => (
-            <Chip
-              key={value}
-              selected={status === value}
-              onClick={() => {
-                setStatus(value);
-                setPage(1);
-              }}
-            >
-              {label}
-            </Chip>
-          ))}
-        </div>
+        <Select
+          aria-label="Account status"
+          wrapperClassName="sm:w-44"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value as StatusFilter);
+            setPage(1);
+          }}
+        >
+          <option value="all">Any status</option>
+          <option value="active">Active</option>
+          <option value="inactive">Deactivated</option>
+        </Select>
       </div>
 
       {failed ? (
@@ -256,19 +253,7 @@ export default function PeoplePage() {
             </TBody>
           </Table>
 
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span>
-              Showing {from}-{to} of {total}
-            </span>
-            <div className="flex gap-2">
-              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
-                Previous
-              </Button>
-              <Button size="sm" variant="secondary" disabled={page >= lastPage} onClick={() => setPage((value) => value + 1)}>
-                Next
-              </Button>
-            </div>
-          </div>
+          <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
         </>
       )}
 
@@ -327,7 +312,7 @@ function RolePicker({
           <label
             key={role}
             className={cn(
-              "flex items-start gap-3 rounded-md border border-border bg-surface p-3 text-sm transition-colors has-checked:border-primary has-checked:bg-primary-soft",
+              "flex items-start gap-3 rounded-lg border border-border bg-surface p-3 text-sm transition-colors has-checked:border-primary has-checked:bg-primary-soft",
               disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-border-strong"
             )}
           >

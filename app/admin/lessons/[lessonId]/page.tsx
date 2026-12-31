@@ -237,7 +237,7 @@ function ContentEditor({ lesson, onSaved }: { lesson: Lesson; onSaved: (lesson: 
                   <div className="flex flex-wrap gap-2">
                     <FilePickButton label={lesson.videoUrl ? "Replace video" : "Choose a video"} accept="video/*" onPick={(file) => uploadMain(file, "lesson-video")} />
                     {lesson.videoUrl && (
-                      <Button size="sm" variant="ghost" className="text-danger" onClick={() => clear({ videoUrl: "", videoDuration: 0 }, "Video removed")}>
+                      <Button size="sm" variant="danger-ghost" onClick={() => clear({ videoUrl: "", videoDuration: 0 }, "Video removed")}>
                         Remove video
                       </Button>
                     )}
@@ -271,7 +271,7 @@ function ContentEditor({ lesson, onSaved }: { lesson: Lesson; onSaved: (lesson: 
                 <a href={lesson.fileUrl} target="_blank" rel="noreferrer" className="min-w-0 flex-1 break-words text-sm text-foreground hover:text-primary">
                   {lesson.fileName || "Open the file"}
                 </a>
-                <Button size="sm" variant="ghost" className="text-danger" onClick={() => clear({ fileUrl: "", fileName: "" }, "File removed")}>
+                <Button size="sm" variant="danger-ghost" onClick={() => clear({ fileUrl: "", fileName: "" }, "File removed")}>
                   Remove
                 </Button>
               </div>
@@ -436,7 +436,7 @@ function DeleteLessonCard({ lesson }: { lesson: Lesson }) {
           </div>
         </div>
       ) : (
-        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirming(true)}>
+        <Button size="sm" variant="danger-ghost" onClick={() => setConfirming(true)}>
           Delete lesson
         </Button>
       )}

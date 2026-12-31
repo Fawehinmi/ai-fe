@@ -20,7 +20,7 @@ import {
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="space-y-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-      <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</legend>
+      <legend className="mb-1 text-sm font-semibold text-foreground">{title}</legend>
       {children}
     </fieldset>
   );

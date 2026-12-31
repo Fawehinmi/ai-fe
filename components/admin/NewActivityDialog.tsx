@@ -40,7 +40,7 @@ export function NewActivityDialog({ sections, defaultSectionId, onClose }: { sec
   return (
     <Dialog open onClose={onClose} title="New activity">
       <form onSubmit={submit} className="space-y-5">
-        <fieldset className="divide-y divide-border rounded-md border border-border">
+        <fieldset className="divide-y divide-border overflow-hidden rounded-lg border border-border">
           <legend className="sr-only">Kind of activity</legend>
           {ACTIVITY_KINDS.map((option) => (
             <label

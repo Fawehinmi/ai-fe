@@ -17,9 +17,12 @@ import {
   Input,
   PageHeader,
   PageLoader,
+  Tab,
+  TabBar,
   useErrorDialog,
   type BadgeTone,
 } from "@/components/ui";
+import { MoveButtons } from "@/components/admin/MoveButtons";
 import { Dialog } from "@/components/ui/Dialog";
 import { ChevronLeft, Plus, Search } from "@/components/ui/icons";
 import { SelectInput } from "@/components/ui/SelectInput";
@@ -63,6 +66,13 @@ const COHORT_TONES: Record<CohortStatus, BadgeTone> = {
   cancelled: "danger",
 };
 
+const PARTS = [
+  { key: "courses", label: "Levels and courses" },
+  { key: "cohorts", label: "Cohorts and coordinators" },
+  { key: "about", label: "Website page" },
+  { key: "self-paced", label: "Self-paced" },
+] as const;
+
 function sortLevels(levels: ProgrammeLevel[]): ProgrammeLevel[] {
   return [...levels].sort((a, b) => a.order - b.order);
 }
@@ -77,6 +87,7 @@ export default function ProgrammePage() {
   const [programme, setProgramme] = useState<ProgrammeDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [tab, setTab] = useState<(typeof PARTS)[number]["key"]>("courses");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -157,7 +168,7 @@ export default function ProgrammePage() {
         actions={
           isAdmin ? (
             <>
-              <Button variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+              <Button variant="danger-ghost" onClick={() => setConfirmingDelete(true)}>
                 Delete
               </Button>
               <Button variant={programme.isPublished ? "secondary" : "primary"} loading={publishing} onClick={togglePublish}>
@@ -188,13 +199,32 @@ export default function ProgrammePage() {
         </Alert>
       )}
 
-      <div className="space-y-6">
+      <TabBar label="Part of the programme">
+        {PARTS.map((part) => (
+          <Tab key={part.key} selected={tab === part.key} onClick={() => setTab(part.key)}>
+            {part.label}
+          </Tab>
+        ))}
+      </TabBar>
+
+      {/* Hidden, not removed, so nothing typed is lost when switching */}
+      <div hidden={tab !== "courses"}>
+        <div className="space-y-6">
+          <LevelsCard programme={programme} isAdmin={isAdmin} onChange={load} />
+          <CoursesCard programme={programme} isAdmin={isAdmin} onChange={load} />
+        </div>
+      </div>
+      <div hidden={tab !== "cohorts"}>
+        <div className="space-y-6">
+          <CohortsCard programme={programme} isAdmin={isAdmin} onChange={load} />
+          <CoordinatorsCard programme={programme} isAdmin={isAdmin} onChange={load} />
+        </div>
+      </div>
+      <div hidden={tab !== "about"} className="max-w-3xl">
         <AboutCard programme={programme} isAdmin={isAdmin} onSaved={load} />
+      </div>
+      <div hidden={tab !== "self-paced"} className="max-w-3xl">
         <SelfPacedCard programme={programme} isAdmin={isAdmin} onSaved={load} />
-        <LevelsCard programme={programme} isAdmin={isAdmin} onChange={load} />
-        <CoursesCard programme={programme} isAdmin={isAdmin} onChange={load} />
-        <CohortsCard programme={programme} isAdmin={isAdmin} onChange={load} />
-        <CoordinatorsCard programme={programme} isAdmin={isAdmin} onChange={load} />
       </div>
 
       {confirmingDelete && (
@@ -441,7 +471,7 @@ function LevelsCard({ programme, isAdmin, onChange }: { programme: ProgrammeDeta
       {levels.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">No levels yet.{isAdmin ? " Add the first one below." : ""}</p>
       ) : (
-        <ol className="mt-4 divide-y divide-border rounded-md border border-border">
+        <ol className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border">
           {levels.map((level, index) => (
             <li key={level._id} className="p-4">
               {editing?.id === level._id ? (
@@ -477,12 +507,7 @@ function LevelsCard({ programme, isAdmin, onChange }: { programme: ProgrammeDeta
                   </div>
                   {isAdmin && (
                     <div className="flex shrink-0 flex-wrap gap-1">
-                      <Button size="sm" variant="ghost" disabled={busy || index === 0} onClick={() => move(index, -1)}>
-                        Move up
-                      </Button>
-                      <Button size="sm" variant="ghost" disabled={busy || index === levels.length - 1} onClick={() => move(index, 1)}>
-                        Move down
-                      </Button>
+                      <MoveButtons name={level.name} first={index === 0} last={index === levels.length - 1} disabled={busy} onMove={(delta) => move(index, delta)} />
                       <Button
                         size="sm"
                         variant="ghost"
@@ -493,8 +518,7 @@ function LevelsCard({ programme, isAdmin, onChange }: { programme: ProgrammeDeta
                       </Button>
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="text-danger"
+                        variant="danger-ghost"
                         disabled={busy}
                         onClick={() => run(() => deleteProgrammeLevel(programme._id, level._id), "Level deleted", "The level wasn't deleted")}
                       >
@@ -587,7 +611,7 @@ function CoursesCard({ programme, isAdmin, onChange }: { programme: ProgrammeDet
           {groups.map((group) => (
             <section key={group.key} aria-label={group.title}>
               <h3 className="text-sm font-semibold text-foreground">{group.title}</h3>
-              <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+              <ul className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
                 {group.courses.map((course) => (
                   <li key={course._id} className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="min-w-0">
@@ -738,7 +762,7 @@ function AddCourseDialog({
             <ul className="max-h-72 space-y-2 overflow-y-auto">
               {visible.map((course) => (
                 <li key={course._id}>
-                  <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface p-3 text-sm hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft">
+                  <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-surface p-3 text-sm hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft">
                     <input
                       type="radio"
                       name="course"
@@ -801,7 +825,7 @@ function CohortsCard({ programme, isAdmin, onChange }: { programme: ProgrammeDet
       {cohorts.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">No cohorts yet.</p>
       ) : (
-        <ul className="mt-4 divide-y divide-border rounded-md border border-border">
+        <ul className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border">
           {cohorts.map((cohort) => (
             <li key={cohort._id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">

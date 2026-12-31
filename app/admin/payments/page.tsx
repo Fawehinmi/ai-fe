@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Card,
-  Chip,
+  Tab,
+  TabBar,
   EmptyState,
   ErrorState,
+  Facts,
   Input,
   PageHeader,
   PageLoader,
-  Stat,
   Table,
   TBody,
   TD,
@@ -19,7 +20,7 @@ import {
   TR,
   type BadgeTone,
 } from "@/components/ui";
-import { CheckCircle, Clock, CreditCard, Search, Wallet } from "@/components/ui/icons";
+import { CreditCard, Search } from "@/components/ui/icons";
 import { getAllPayments, paymentLabel, type AdminPayment } from "@/lib/api/payments";
 import { formatDate, formatMoney, refField } from "@/lib/utils";
 
@@ -118,11 +119,14 @@ export default function AdminPaymentsPage() {
     <>
       {header}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Revenue" value={formatMoney(revenue)} icon={<Wallet />} />
-        <Stat label="Paid" value={counts.success} icon={<CheckCircle />} tone="success" />
-        <Stat label="Unfinished checkouts" value={counts.pending} icon={<Clock />} hint={`${counts.failed} failed`} />
-      </div>
+      <Facts
+        items={[
+          { label: "Received", value: formatMoney(revenue) },
+          { label: "Paid", value: counts.success },
+          { label: "Unfinished checkouts", value: counts.pending },
+          { label: "Failed", value: counts.failed },
+        ]}
+      />
 
       {payments.length === 0 ? (
         <Card className="mt-6">
@@ -130,8 +134,15 @@ export default function AdminPaymentsPage() {
         </Card>
       ) : (
         <>
-          <div className="mb-4 mt-8 flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="flex-1">
+          <TabBar label="Payment status" className="mt-8">
+            {filters.map((option) => (
+              <Tab key={option.value} selected={status === option.value} count={counts[option.value]} onClick={() => setStatus(option.value)}>
+                {option.label}
+              </Tab>
+            ))}
+          </TabBar>
+          <div className="mb-4">
+            <div>
               <Input
                 type="search"
                 aria-label="Search payments"
@@ -140,13 +151,6 @@ export default function AdminPaymentsPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {filters.map((option) => (
-                <Chip key={option.value} selected={status === option.value} count={counts[option.value]} onClick={() => setStatus(option.value)}>
-                  {option.label}
-                </Chip>
-              ))}
             </div>
           </div>
 

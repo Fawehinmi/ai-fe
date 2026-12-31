@@ -274,7 +274,7 @@ export function CohortDialog({
                   </div>
                 </div>
               ) : (
-                <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                <Button type="button" size="sm" variant="danger-ghost" onClick={() => setConfirmingDelete(true)}>
                   Delete cohort
                 </Button>
               )}

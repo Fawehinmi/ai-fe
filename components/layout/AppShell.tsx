@@ -22,6 +22,8 @@ export interface NavItem {
   exact?: boolean;
   /** Other path prefixes that should highlight this item */
   matches?: string[];
+  /** Items in a row with the same group sit under one heading */
+  group?: string;
 }
 
 interface AppShellProps {
@@ -89,7 +91,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="scroll-area min-h-0 flex-1">
           <SidebarNav nav={nav} pathname={pathname} />
         </div>
-        <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
+        <SidebarAccount name={name} email={email} compact={nav.some((item) => item.group)} onSignOut={handleSignOut} />
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
@@ -128,7 +130,7 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
         <div className="flex min-h-full flex-col">
           <SidebarNav nav={nav} pathname={pathname} />
           <div className="mt-auto">
-            <SidebarAccount name={name} email={email} onSignOut={handleSignOut} />
+            <SidebarAccount name={name} email={email} compact={nav.some((item) => item.group)} onSignOut={handleSignOut} />
           </div>
         </div>
       </Dialog>
@@ -137,19 +139,30 @@ export function AppShell({ nav, homeHref, areaLabel, accountHref, topbarExtra, f
 }
 
 function SidebarNav({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
+  const grouped = nav.some((item) => item.group);
+  const activeRef = useRef<HTMLAnchorElement>(null);
+  // A long menu opens with the current page in view
+  useEffect(() => {
+    if (grouped) activeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [grouped, pathname]);
+
   return (
     <nav aria-label="Main" className="px-3 py-2">
       <ul className="flex flex-col gap-0.5">
-        {nav.map((item) => {
+        {nav.map((item, index) => {
           const active = isActive(pathname, item);
           const Icon = item.icon;
+          const heading = item.group && item.group !== nav[index - 1]?.group ? item.group : null;
           return (
             <li key={item.href}>
+              {heading && <p className="px-2.5 pb-1 pt-4 text-xs text-faint-foreground">{heading}</p>}
               <Link
+                ref={active ? activeRef : undefined}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors lg:h-9",
+                  "flex h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
+                  grouped ? "lg:h-8" : "lg:h-9",
                   active ? "bg-primary-soft font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
@@ -167,10 +180,13 @@ function SidebarNav({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
 function SidebarAccount({
   name,
   email,
+  compact,
   onSignOut,
 }: {
   name: string | null;
   email: string | null;
+  /** Sign out sits beside the name, to leave room for a long menu */
+  compact: boolean;
   onSignOut: () => void;
 }) {
   return (
@@ -181,15 +197,18 @@ function SidebarAccount({
           {name && <p className="truncate text-sm font-medium text-foreground">{name}</p>}
           {email && <p className="truncate text-xs text-muted-foreground">{email}</p>}
         </div>
+        {compact && <IconButton label="Sign out" icon={<LogOut className="size-[18px]" />} size="sm" onClick={onSignOut} />}
       </div>
-      <button
-        type="button"
-        onClick={onSignOut}
-        className="mt-1 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
-      >
-        <LogOut className="size-[18px]" />
-        Sign out
-      </button>
+      {!compact && (
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="mt-1 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
+        >
+          <LogOut className="size-[18px]" />
+          Sign out
+        </button>
+      )}
     </div>
   );
 }

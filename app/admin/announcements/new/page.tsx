@@ -177,7 +177,7 @@ function Compose() {
               <fieldset className="space-y-3">
                 <legend className="mb-2 text-sm font-semibold text-foreground">Who it&apos;s for</legend>
                 {scopes.length === 0 && <p className="text-sm text-muted-foreground">You don&apos;t teach or coordinate anything yet.</p>}
-                <div className="divide-y divide-border rounded-md border border-border">
+                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
                   {scopes.map((option) => (
                     <label key={option} className={cn("flex cursor-pointer items-start gap-3 px-3 py-2.5", scope === option ? "bg-primary-soft" : "hover:bg-muted")}>
                       <input type="radio" name="scope" className="mt-1 size-4" checked={scope === option} onChange={() => changeScope(option)} />

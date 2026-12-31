@@ -87,15 +87,14 @@ export default function StaffAnnouncementsPage() {
         </Card>
       ) : (
         <div className="space-y-3">
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {items.map((item) => (
               <li key={item._id} className="px-4 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs text-muted-foreground">{item.audienceLabel}</p>
-                    <p className="mt-0.5 font-medium text-foreground">{item.title}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {authorName(item)}, {formatPosted(item.createdAt)}
+                    <p className="font-medium text-foreground">{item.title}</p>
+                    <p className="mt-0.5 text-sm text-muted-foreground">
+                      To {item.audienceLabel === "Everyone" ? "everyone" : item.audienceLabel}. {authorName(item)}, {formatPosted(item.createdAt)}
                       {typeof item.recipientsCount === "number" ? `. Sent to ${item.recipientsCount} ${item.recipientsCount === 1 ? "person" : "people"}` : ""}
                       {item.emailed ? ", also by email" : ", in the app only"}
                       {item.editedAt ? ". Edited" : ""}
@@ -109,10 +108,10 @@ export default function StaffAnnouncementsPage() {
                     <Markdown source={item.body} />
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">{plainExcerpt(item.body)}</p>
+                  <p className="mt-2 text-sm text-foreground">{plainExcerpt(item.body)}</p>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center gap-1">
+                <div className="-ml-3 mt-2 flex flex-wrap items-center gap-1">
                   <Button size="sm" variant="ghost" onClick={() => setExpanded(expanded === item._id ? null : item._id)}>
                     {expanded === item._id ? "Show less" : "Read in full"}
                   </Button>
@@ -130,7 +129,7 @@ export default function StaffAnnouncementsPage() {
                   >
                     {item.pinned ? "Unpin" : "Pin"}
                   </Button>
-                  <Link href={`/admin/announcements/new?edit=${item._id}`} className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-foreground hover:bg-muted">
+                  <Link href={`/admin/announcements/new?edit=${item._id}`} className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
                     Edit
                   </Link>
                   {confirmDelete === item._id ? (
@@ -156,7 +155,7 @@ export default function StaffAnnouncementsPage() {
                       </Button>
                     </span>
                   ) : (
-                    <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmDelete(item._id)}>
+                    <Button size="sm" variant="danger-ghost" onClick={() => setConfirmDelete(item._id)}>
                       Delete
                     </Button>
                   )}

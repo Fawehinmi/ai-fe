@@ -142,42 +142,47 @@ export default function ApplicationReviewPage() {
   return (
     <>
       {back}
-      <PageHeader title={name} description={`${programme?.title ?? "Programme"}${cohort ? `, ${cohort.name} cohort` : ""}`} />
-
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <Badge tone={APPLICATION_TONES[application.status] ?? "neutral"} dot>
-          {APPLICATION_STATUS_LABELS[application.status] ?? application.status}
-        </Badge>
-        <span className="text-sm text-muted-foreground">Applied {formatDate(application.submittedAt)}</span>
-        {decidedBy && application.decidedAt && (
-          <span className="text-sm text-muted-foreground">
-            Decided by {decidedBy} on {formatDate(application.decidedAt)}
+      <PageHeader
+        title={name}
+        description={`${programme?.title ?? "Programme"}${cohort ? `, ${cohort.name} cohort` : ""}`}
+        meta={
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <Badge tone={APPLICATION_TONES[application.status] ?? "neutral"} dot>
+              {APPLICATION_STATUS_LABELS[application.status] ?? application.status}
+            </Badge>
+            <span>Applied {formatDate(application.submittedAt)}</span>
+            {decidedBy && application.decidedAt && (
+              <span>
+                Decided by {decidedBy} on {formatDate(application.decidedAt)}
+              </span>
+            )}
           </span>
-        )}
-      </div>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader title="About the applicant" />
-            <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+        <Card padding="none" className="divide-y divide-border">
+          <section aria-label="Why they want to join" className="p-5 sm:p-6">
+            <h2 className="font-semibold text-foreground">Why they want to join</h2>
+            <p className="mt-2 max-w-prose whitespace-pre-line text-foreground">{application.answers.motivation}</p>
+          </section>
+
+          <section aria-label="About the applicant" className="p-5 sm:p-6">
+            <h2 className="font-semibold text-foreground">About the applicant</h2>
+            <dl className="mt-4 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+              <Detail label="Programming experience" value={EXPERIENCE_LABELS[application.answers.programmingExperience]} />
+              <Detail label="Current work or study" value={application.answers.occupation} />
+              <Detail label="Highest qualification" value={application.answers.education} />
+              <Detail label="Location" value={application.answers.location} />
               <Detail label="Email" value={person?.email} />
               <Detail label="Phone" value={application.answers.phone} />
-              <Detail label="Location" value={application.answers.location} />
-              <Detail label="Highest qualification" value={application.answers.education} />
-              <Detail label="Current work or study" value={application.answers.occupation} />
-              <Detail label="Programming experience" value={EXPERIENCE_LABELS[application.answers.programmingExperience]} />
               <Detail label="Heard about us" value={application.answers.howHeard} />
               {person?.studentId && <Detail label="Student ID" value={person.studentId} />}
             </dl>
-            <div className="mt-5 border-t border-border pt-4">
-              <p className="text-sm text-muted-foreground">Why they want to join</p>
-              <p className="mt-1 whitespace-pre-line text-sm text-foreground">{application.answers.motivation}</p>
-            </div>
-          </Card>
+          </section>
 
-          <Card>
-            <CardHeader title="Placement test" />
+          <section aria-label="Placement test" className="p-5 sm:p-6">
+            <h2 className="font-semibold text-foreground">Placement test</h2>
             {application.status === "placement" ? (
               <p className="mt-3 text-sm text-muted-foreground">The applicant hasn&apos;t taken the test yet. You can still decide now.</p>
             ) : application.placement?.skipped ? (
@@ -187,46 +192,41 @@ export default function ApplicationReviewPage() {
                 <p className="mt-3 text-sm text-foreground">
                   Suggested start: <span className="font-medium">{application.recommendedLevelName ?? "the beginning"}</span>
                 </p>
-                <table className="mt-4 w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-muted-foreground">
-                      <th className="pb-2 font-medium">Skill</th>
-                      <th className="pb-2 font-medium">Level</th>
-                      <th className="pb-2 text-right font-medium">Score</th>
-                      <th className="pb-2 text-right font-medium">Result</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {application.placement.verdicts.map((verdict) => (
-                      <tr key={verdict.skillId}>
-                        <td className="py-2 text-foreground">{verdict.skillName}</td>
-                        <td className="py-2 text-muted-foreground">
-                          {levels.find((level) => level._id === verdict.levelId)?.name ?? ""}
-                        </td>
-                        <td className="py-2 text-right tabular-nums text-muted-foreground">
-                          {verdict.total ? `${verdict.correct}/${verdict.total} (${verdict.percentage}%)` : "Skipped"}
-                        </td>
-                        <td className="py-2 text-right">{verdict.passed ? <Badge tone="success">Passed</Badge> : <Badge>Not yet</Badge>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <ul className="mt-4 divide-y divide-border border-y border-border text-sm">
+                  {application.placement.verdicts.map((verdict) => (
+                    <li key={verdict.skillId} className="flex items-center justify-between gap-4 py-3">
+                      <span className="min-w-0">
+                        <span className="block font-medium text-foreground">{verdict.skillName}</span>
+                        <span className="block text-muted-foreground">{levels.find((level) => level._id === verdict.levelId)?.name ?? ""}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-4">
+                        <span className="tabular-nums text-muted-foreground">{verdict.total ? `${verdict.correct} of ${verdict.total} right` : "Skipped"}</span>
+                        <span className="w-20">
+                          <Badge tone={verdict.passed ? "success" : "neutral"} dot>
+                            {verdict.passed ? "Passed" : "Not yet"}
+                          </Badge>
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">No placement questions applied to this programme.</p>
             )}
-          </Card>
+          </section>
 
-          <Card>
-            <CardHeader title="Staff notes" description="Only staff see these." />
+          <section aria-label="Staff notes" className="p-5 sm:p-6">
+            <h2 className="font-semibold text-foreground">Staff notes</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Only staff see these.</p>
             <TextArea className="mt-4" rows={4} aria-label="Staff notes" value={note} onChange={(event) => setNote(event.target.value)} />
             <Button className="mt-3" size="sm" variant="secondary" loading={busy === "note"} disabled={note === (application.staffNote ?? "")} onClick={saveNote}>
               Save note
             </Button>
-          </Card>
-        </div>
+          </section>
+        </Card>
 
-        <div className="space-y-6">
+        <div className="space-y-6 lg:sticky lg:top-20">
           <Card>
             <CardHeader title="Decision" />
             {cohort && (
@@ -269,7 +269,7 @@ export default function ApplicationReviewPage() {
                   </p>
                 )}
                 {application.status !== "waitlisted" && (
-                  <Button fullWidth variant="secondary" loading={busy === "waitlist"} disabled={busy !== null} onClick={() => decide("waitlist")}>
+                  <Button fullWidth variant="outline" loading={busy === "waitlist"} disabled={busy !== null} onClick={() => decide("waitlist")}>
                     Put on the waiting list
                   </Button>
                 )}
@@ -286,7 +286,7 @@ export default function ApplicationReviewPage() {
                     </div>
                   </div>
                 ) : (
-                  <Button fullWidth variant="ghost" className="text-danger" disabled={busy !== null} onClick={() => setConfirmReject(true)}>
+                  <Button fullWidth variant="danger-ghost" disabled={busy !== null} onClick={() => setConfirmReject(true)}>
                     Not successful
                   </Button>
                 )}

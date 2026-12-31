@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
 import { Dialog } from "@/components/ui/Dialog";
+import { Check } from "@/components/ui/icons";
 import { SelectInput } from "@/components/ui/SelectInput";
 import { advanceLevel, completeProgramme, getProgression, type ProgressionRow } from "@/lib/api/certificates";
 import { listCohorts, type Cohort } from "@/lib/api/cohorts";
 import { listProgrammes, type ProgrammeListItem } from "@/lib/api/programmes";
+import { cn } from "@/lib/utils";
 
 export default function ProgressionPage() {
   const showError = useErrorDialog();
@@ -74,18 +76,35 @@ export default function ProgressionPage() {
       ) : data.rows.length === 0 ? (
         <Card><EmptyState title="No learners here yet" description="Learners appear once they have a paid place." /></Card>
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
           {data.rows.map((row) => (
-            <li key={row.placeId} className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-center">
+            <li key={row.placeId} className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)_13rem] lg:gap-6 lg:items-center">
               <div>
                 <p className="font-medium text-foreground">{row.learner?.name ?? "Learner"}</p>
-                <p className="text-xs text-muted-foreground">{row.learner?.studentId ?? ""}{!row.feesPaid ? `${row.learner?.studentId ? ", " : ""}fees not fully paid` : ""}</p>
+                <p className="text-sm text-muted-foreground">{row.learner?.studentId ?? ""}{!row.feesPaid ? `${row.learner?.studentId ? ", " : ""}fees not fully paid` : ""}</p>
               </div>
               <div>
-                <p className="text-sm text-foreground">{row.level?.name ?? "No level"} <span className="text-muted-foreground">({row.levelIndex + 1} of {levels.length})</span></p>
-                <p className="text-xs text-muted-foreground">
-                  {row.courses.length ? row.courses.map((course) => `${course.completed ? "Done" : "Not yet"}: ${course.title}`).join(". ") : "No courses in this level"}
+                <p className="flex items-center gap-3 text-foreground">
+                  {row.level?.name ?? "No level"}
+                  <span className="flex gap-1" role="img" aria-label={`Level ${row.levelIndex + 1} of ${levels.length}`}>
+                    {levels.map((level, index) => (
+                      <span key={level._id} className={cn("h-1.5 w-6 rounded-full", index <= row.levelIndex ? "bg-primary" : "bg-border-strong")} />
+                    ))}
+                  </span>
                 </p>
+                {row.courses.length ? (
+                  <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    {row.courses.map((course) => (
+                      <li key={course.title} className={cn("flex items-center gap-1.5", course.completed ? "text-foreground" : "text-muted-foreground")}>
+                        {course.completed ? <Check className="size-4 text-success" /> : <span aria-hidden="true" className="mx-1 size-2 rounded-full border border-border-strong" />}
+                        {course.title}
+                        <span className="sr-only">{course.completed ? "done" : "not done yet"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-muted-foreground">No courses in this level</p>
+                )}
               </div>
               <div className="flex items-center gap-2 lg:justify-end">
                 {row.status === "completed" ? (
@@ -94,10 +113,10 @@ export default function ProgressionPage() {
                   row.finalLevel ? (
                     <Button size="sm" disabled={!row.feesPaid} title={row.feesPaid ? undefined : "The fee must be paid in full first"} onClick={() => setConfirm({ row, action: "complete" })}>Complete the programme</Button>
                   ) : (
-                    <Button size="sm" onClick={() => setConfirm({ row, action: "advance" })}>Move up to level {row.levelIndex + 2}</Button>
+                    <Button size="sm" variant="outline" onClick={() => setConfirm({ row, action: "advance" })}>Move up to level {row.levelIndex + 2}</Button>
                   )
                 ) : (
-                  <Badge>In progress</Badge>
+                  <span className="text-sm text-muted-foreground">In progress</span>
                 )}
               </div>
             </li>

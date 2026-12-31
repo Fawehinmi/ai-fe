@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, PageHeader, PageLoader, useErrorDialog } from "@/components/ui";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, PageHeader, PageLoader,
+  Panel, useErrorDialog } from "@/components/ui";
 import { ChevronLeft } from "@/components/ui/icons";
 import { ClassSessionDialog } from "@/components/admin/ClassSessionDialog";
 import {
@@ -29,10 +30,10 @@ import {
 import { cn } from "@/lib/utils";
 
 const STATUS_STYLES: Record<AttendanceStatus, string> = {
-  present: "border-success bg-success-soft text-success",
-  late: "border-warning bg-warning-soft text-warning",
-  absent: "border-danger bg-danger-soft text-danger",
-  excused: "border-border-strong bg-muted text-foreground",
+  present: "bg-success-soft text-success",
+  late: "bg-warning-soft text-warning",
+  absent: "bg-danger-soft text-danger",
+  excused: "bg-muted text-foreground",
 };
 
 function useNow(intervalMs: number) {
@@ -196,7 +197,7 @@ export default function ClassPage() {
 
       {cancelled && session.cancelReason && <Alert tone="warning" className="mb-6">{session.cancelReason}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
         <Card padding="none">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>
@@ -212,7 +213,7 @@ export default function ClassPage() {
             {!cancelled && session.register.length > 0 && (
               <Button
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 onClick={() =>
                   setMarks((current) => Object.fromEntries(session.register.map((entry) => [entry.userId, current[entry.userId] ?? "present"])))
                 }
@@ -230,12 +231,12 @@ export default function ClassPage() {
                 <li key={entry.userId} className="flex flex-col gap-3 px-5 py-3 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">{entry.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate text-sm text-muted-foreground">
                       {entry.studentId ?? entry.email}
                       {entry.method === "check_in" && entry.checkedInAt ? ", checked in themselves" : ""}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Attendance for ${entry.name}`}>
+                  <div className="flex w-fit shrink-0 divide-x divide-border overflow-hidden rounded-md border border-border" role="group" aria-label={`Attendance for ${entry.name}`}>
                     {ATTENDANCE_ORDER.map((status) => {
                       const active = marks[entry.userId] === status;
                       return (
@@ -246,8 +247,8 @@ export default function ClassPage() {
                           aria-pressed={active}
                           onClick={() => setMarks((current) => ({ ...current, [entry.userId]: status }))}
                           className={cn(
-                            "h-8 rounded-md border px-3 text-xs font-medium transition-colors disabled:opacity-50",
-                            active ? STATUS_STYLES[status] : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"
+                            "h-9 px-2 text-sm min-[360px]:px-3 transition-colors focus-visible:-outline-offset-2 disabled:opacity-50",
+                            active ? cn("font-medium", STATUS_STYLES[status]) : "bg-surface text-muted-foreground hover:bg-muted hover:text-foreground"
                           )}
                         >
                           {ATTENDANCE_LABELS[status]}
@@ -283,32 +284,43 @@ export default function ClassPage() {
 
         <div className="space-y-6">
           {!cancelled && (
-            <Card>
-              <CardHeader title="Self check-in" description="Show a code in class. Learners enter it on their Schedule page." />
+            <Panel aria-label="Self check-in">
               {checkInOpen && session.checkIn.code ? (
-                <div className="mt-4 space-y-4">
-                  <p className="text-center text-6xl font-semibold tabular-nums tracking-[0.2em] text-foreground">{session.checkIn.code}</p>
-                  <p className="text-center text-sm text-muted-foreground">Closes in {countdown(remaining)}</p>
-                  <div className="flex flex-col gap-2">
-                    <Button onClick={() => setProjecting(true)}>Show full screen</Button>
-                    <Button variant="ghost" loading={busy === "close"} onClick={() => run("close", () => closeCheckIn(session._id), "Check-in closed")}>
+                <>
+                  <h2 className="text-sm text-panel-muted">Check-in code</h2>
+                  <p className="mt-2 text-4xl font-semibold tabular-nums tracking-[0.12em]">{session.checkIn.code}</p>
+                  <p className="mt-2 text-sm text-panel-muted">Closes in {countdown(remaining)}. Learners enter it on their Schedule page.</p>
+                  <div className="mt-6 flex flex-col gap-2">
+                    <Button variant="panel" onClick={() => setProjecting(true)}>
+                      Show full screen
+                    </Button>
+                    <Button variant="panel-outline" loading={busy === "close"} onClick={() => run("close", () => closeCheckIn(session._id), "Check-in closed")}>
                       Close check-in
                     </Button>
                   </div>
-                </div>
+                </>
               ) : (
-                <div className="mt-4 flex flex-col gap-2">
-                  <Button loading={busy === "open"} onClick={() => run("open", () => openCheckIn(session._id, 15), "Check-in is open")}>
-                    Open check-in for 15 minutes
+                <>
+                  <h2 className="font-semibold">Self check-in</h2>
+                  <p className="mt-1 text-sm text-panel-muted">
+                    Show a code in class. Learners enter it on their Schedule page. More than 15 minutes after the start counts as late.
+                  </p>
+                  <Button
+                    variant="panel"
+                    className="mt-5"
+                    fullWidth
+                    loading={busy === "open"}
+                    onClick={() => run("open", () => openCheckIn(session._id, 15), "Check-in is open")}
+                  >
+                    Open for 15 minutes
                   </Button>
-                  <p className="text-xs text-muted-foreground">Arriving more than 15 minutes after the start counts as late.</p>
-                </div>
+                </>
               )}
-            </Card>
+            </Panel>
           )}
 
           <Card>
-            <CardHeader title="Class" />
+            <CardHeader title="Change this class" />
             <div className="mt-4 space-y-3">
               {!cancelled &&
                 (cancelling ? (
@@ -381,7 +393,7 @@ export default function ClassPage() {
                   </div>
                 </div>
               ) : (
-                <Button size="sm" variant="ghost" fullWidth className="text-danger" onClick={() => setConfirmDelete(true)}>
+                <Button size="sm" variant="danger-ghost" fullWidth onClick={() => setConfirmDelete(true)}>
                   Delete class
                 </Button>
               )}

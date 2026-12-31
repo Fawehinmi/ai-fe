@@ -7,7 +7,8 @@ import {
   Badge,
   Button,
   Card,
-  Chip,
+  Tab,
+  TabBar,
   EmptyState,
   ErrorState,
   PageHeader,
@@ -126,7 +127,18 @@ export default function CohortsPage() {
           )}
 
           {cohorts.length > 0 && (
-            <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+            <>
+              <TabBar label="Cohort status">
+                <Tab selected={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
+                  Any status
+                </Tab>
+                {ALL_COHORT_STATUSES.map((status) => (
+                  <Tab key={status} selected={statusFilter === status} onClick={() => setStatusFilter(status)}>
+                    {COHORT_STATUS_LABELS[status]}
+                  </Tab>
+                ))}
+              </TabBar>
+            <div className="mb-4">
               <div className="lg:w-72">
                 <SelectInput aria-label="Programme" value={programmeFilter} onChange={(event) => setProgrammeFilter(event.target.value)}>
                   <option value="all">All programmes</option>
@@ -137,17 +149,8 @@ export default function CohortsPage() {
                   ))}
                 </SelectInput>
               </div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                <Chip selected={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
-                  Any status
-                </Chip>
-                {ALL_COHORT_STATUSES.map((status) => (
-                  <Chip key={status} selected={statusFilter === status} onClick={() => setStatusFilter(status)}>
-                    {COHORT_STATUS_LABELS[status]}
-                  </Chip>
-                ))}
-              </div>
             </div>
+            </>
           )}
 
           {visible.length === 0 ? (

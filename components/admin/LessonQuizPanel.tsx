@@ -137,8 +137,7 @@ export function LessonQuizPanel({ lesson }: { lesson: Lesson }) {
               </div>
               <Button
                 size="sm"
-                variant="ghost"
-                className="text-danger"
+                variant="danger-ghost"
                 disabled={busy === question._id}
                 onClick={() => run(question._id, () => removeQuestionFromAssessment(quiz._id, question._id), "Question removed")}
               >
@@ -191,7 +190,7 @@ export function LessonQuizPanel({ lesson }: { lesson: Lesson }) {
             </Button>
           </div>
         ) : (
-          <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmDelete(true)}>
+          <Button size="sm" variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
             Delete quiz
           </Button>
         )}

@@ -17,10 +17,14 @@ import {
   Input,
   PageHeader,
   PageLoader,
+  Tab,
+  TabBar,
   useErrorDialog,
+  IconButton,
 } from "@/components/ui";
+import { MoveButtons } from "@/components/admin/MoveButtons";
 import { Dialog } from "@/components/ui/Dialog";
-import { BookOpen, ChevronLeft, Plus, Search } from "@/components/ui/icons";
+import { BookOpen, ChevronLeft, Plus, Search, Trash } from "@/components/ui/icons";
 import { SelectInput } from "@/components/ui/SelectInput";
 import { TextArea } from "@/components/ui/TextArea";
 import { PeoplePicker } from "@/components/admin/PeoplePicker";
@@ -38,7 +42,7 @@ import {
   uploadCourseThumbnail,
   type Course,
 } from "@/lib/api/courses";
-import { deleteLesson, getLessons, reorderLessons, type Lesson } from "@/lib/api/lessons";
+import { deleteLesson, CONTENT_TYPE_LABELS, getLessons, reorderLessons, type Lesson } from "@/lib/api/lessons";
 import { listProgrammes, type ProgrammeListItem } from "@/lib/api/programmes";
 import { createSection, deleteSection, getSections, reorderSections, updateSection, type Section } from "@/lib/api/sections";
 import { getStudentLevels, getStudentSkills, type Skill } from "@/lib/api/student";
@@ -47,7 +51,6 @@ import { formatMoney } from "@/lib/utils";
 
 type Module = Section & { lessons: Lesson[] };
 
-const CONTENT_LABELS: Record<string, string> = { video: "Video", text: "Reading", file: "File" };
 
 function idsOf(items?: ({ _id: string } | string)[]): string[] {
   return (items ?? []).map((item) => (typeof item === "string" ? item : item._id));
@@ -61,6 +64,7 @@ export default function CourseBuilderPage() {
   const [modules, setModules] = useState<Module[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [tab, setTab] = useState<"content" | "details" | "people">("content");
 
   const loadCourse = useCallback(async () => {
     setCourse(await getCourse(courseId));
@@ -170,10 +174,27 @@ export default function CourseBuilderPage() {
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <TabBar label="Part of the course">
+        <Tab selected={tab === "content"} onClick={() => setTab("content")}>
+          Modules and lessons
+        </Tab>
+        <Tab selected={tab === "details"} onClick={() => setTab("details")}>
+          Details and price
+        </Tab>
+        <Tab selected={tab === "people"} onClick={() => setTab("people")}>
+          Programme and instructors
+        </Tab>
+      </TabBar>
+
+      {/* Hidden, not removed, so nothing typed is lost when switching */}
+      <div hidden={tab !== "content"}>
         <ModulesPanel courseId={course._id} modules={modules} onChange={loadModules} />
-        <div className="space-y-6">
-          <DetailsCard key={course._id} course={course} canManage={canManage} onSaved={setCourse} />
+      </div>
+      <div hidden={tab !== "details"} className="max-w-3xl">
+        <DetailsCard key={course._id} course={course} canManage={canManage} onSaved={setCourse} />
+      </div>
+      <div hidden={tab !== "people"}>
+        <div className="grid items-start gap-6 lg:grid-cols-2">
           <PlacementCard course={course} canManage={canManage} isAdmin={isAdmin} onChanged={loadCourse} />
           <InstructorsCard course={course} canManage={canManage} onChanged={loadCourse} />
           {isAdmin && <DeleteCard course={course} />}
@@ -233,11 +254,8 @@ function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modul
   return (
     <section aria-label="Modules" className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Modules</h2>
-          <p className="text-sm text-muted-foreground">Usually one module per teaching week.</p>
-        </div>
-        <Button size="sm" icon={<Plus />} onClick={() => setDialog({ module: null })}>
+        <p className="text-sm text-muted-foreground">Usually one module per teaching week.</p>
+        <Button variant="outline" icon={<Plus />} onClick={() => setDialog({ module: null })}>
           Add module
         </Button>
       </div>
@@ -258,26 +276,18 @@ function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modul
       ) : (
         modules.map((module, moduleIndex) => (
           <Card key={module._id} padding="none">
-            <div className="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  {module.weekNumber ? <Badge tone="primary">Week {module.weekNumber}</Badge> : null}
-                  <h3 className="font-semibold text-foreground">{module.title}</h3>
+                  <h3 className="font-semibold text-foreground">
+                    {module.weekNumber ? <span className="font-normal text-muted-foreground">Week {module.weekNumber}: </span> : null}
+                    {module.title}
+                  </h3>
                 </div>
                 {module.description && <p className="mt-1 text-sm text-muted-foreground">{module.description}</p>}
               </div>
-              <div className="flex shrink-0 flex-wrap gap-1">
-                <Button size="sm" variant="ghost" disabled={busy || moduleIndex === 0} onClick={() => moveModule(moduleIndex, -1)}>
-                  Move up
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy || moduleIndex === modules.length - 1}
-                  onClick={() => moveModule(moduleIndex, 1)}
-                >
-                  Move down
-                </Button>
+              <div className="flex shrink-0 gap-1">
+                <MoveButtons name={module.title} first={moduleIndex === 0} last={moduleIndex === modules.length - 1} disabled={busy} onMove={(delta) => moveModule(moduleIndex, delta)} />
                 <Button size="sm" variant="ghost" onClick={() => setDialog({ module })}>
                   Edit
                 </Button>
@@ -289,18 +299,21 @@ function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modul
             ) : (
               <ol className="divide-y divide-border">
                 {module.lessons.map((lesson, lessonIndex) => (
-                  <li key={lesson._id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <li key={lesson._id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:px-5 sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <Link href={`/admin/lessons/${lesson._id}`} className="font-medium text-foreground hover:text-primary">
                         {lesson.title}
                       </Link>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span>{CONTENT_LABELS[lesson.contentType] ?? lesson.contentType}</span>
-                        {lesson.estimatedDuration ? <span>{lesson.estimatedDuration} min</span> : null}
-                        {lesson.isPublished ? <Badge tone="success">Published</Badge> : <Badge>Draft</Badge>}
-                        {lesson.isFree && <Badge tone="primary">Free preview</Badge>}
-                        {lesson.assessmentId && <Badge>Quiz</Badge>}
-                      </div>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        {[
+                          CONTENT_TYPE_LABELS[lesson.contentType] ?? lesson.contentType,
+                          lesson.estimatedDuration ? `${lesson.estimatedDuration} min` : "",
+                          lesson.assessmentId ? "with a quiz" : "",
+                          lesson.isFree ? "free preview" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </p>
                     </div>
                     {confirmLessonId === lesson._id ? (
                       <div className="flex flex-wrap items-center gap-2">
@@ -319,21 +332,10 @@ function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modul
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex shrink-0 flex-wrap gap-1">
-                        <Button size="sm" variant="ghost" disabled={busy || lessonIndex === 0} onClick={() => moveLesson(module, lessonIndex, -1)}>
-                          Up
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy || lessonIndex === module.lessons.length - 1}
-                          onClick={() => moveLesson(module, lessonIndex, 1)}
-                        >
-                          Down
-                        </Button>
-                        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmLessonId(lesson._id)}>
-                          Delete
-                        </Button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span className="mr-2 w-24">{lesson.isPublished ? <Badge tone="success" dot>Published</Badge> : <Badge dot>Draft</Badge>}</span>
+                        <MoveButtons name={lesson.title} first={lessonIndex === 0} last={lessonIndex === module.lessons.length - 1} disabled={busy} onMove={(delta) => moveLesson(module, lessonIndex, delta)} />
+                        <IconButton size="sm" variant="danger-ghost" label={`Delete ${lesson.title}`} icon={<Trash />} onClick={() => setConfirmLessonId(lesson._id)} />
                       </div>
                     )}
                   </li>
@@ -341,8 +343,8 @@ function ModulesPanel({ courseId, modules, onChange }: { courseId: string; modul
               </ol>
             )}
 
-            <div className="border-t border-border px-5 py-3">
-              <ButtonLink href={`/admin/courses/${courseId}/sections/${module._id}/lessons/new`} variant="ghost" size="sm" icon={<Plus />}>
+            <div className="border-t border-border px-2 py-2">
+              <ButtonLink href={`/admin/courses/${courseId}/sections/${module._id}/lessons/new`} variant="ghost" size="sm" className="text-primary" icon={<Plus />}>
                 Add lesson
               </ButtonLink>
             </div>
@@ -457,7 +459,7 @@ function ModuleDialog({
                 </div>
               </div>
             ) : (
-              <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+              <Button type="button" size="sm" variant="danger-ghost" onClick={() => setConfirmingDelete(true)}>
                 Delete module
               </Button>
             )}
@@ -556,6 +558,7 @@ function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage
         <Field label="Description" htmlFor="details-description">
           <TextArea id="details-description" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} />
         </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Difficulty" htmlFor="details-difficulty">
           <SelectInput id="details-difficulty" value={levelId} onChange={(event) => setLevelId(event.target.value)}>
             {difficultyOptions.map((difficulty) => (
@@ -572,6 +575,7 @@ function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage
         ) : (
           <p className="text-sm text-muted-foreground">Price: {course.price > 0 ? formatMoney(course.price) : "Free"}</p>
         )}
+        </div>
         {canManage && courseProgramme(course) && (
           <label className="flex cursor-pointer items-start gap-3 text-sm">
             <input type="checkbox" className="mt-0.5 size-4" checked={programmeOnly} onChange={(event) => setProgrammeOnly(event.target.checked)} />
@@ -582,13 +586,14 @@ function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage
           </label>
         )}
 
+        <div className="grid gap-6 border-t border-border pt-5 sm:grid-cols-2">
         <div className="space-y-2">
           <p className="text-sm font-medium text-foreground">Skills needed first</p>
-          <p className="text-xs text-muted-foreground">Learners need these to enrol on their own. Programme students are not blocked.</p>
+          <p className="text-sm text-muted-foreground">Learners need these to enrol on their own. Programme students are not blocked.</p>
           <div className="flex flex-wrap gap-1.5">
             {required.length ? required.map((id) => <Badge key={id}>{skillName(id)}</Badge>) : <span className="text-sm text-muted-foreground">None</span>}
           </div>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("required")}>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setPicking("required")}>
             Choose skills needed
           </Button>
         </div>
@@ -606,32 +611,35 @@ function DetailsCard({ course, canManage, onSaved }: { course: Course; canManage
               <span className="text-sm text-muted-foreground">None</span>
             )}
           </div>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setPicking("granted")}>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setPicking("granted")}>
             Choose skills gained
           </Button>
         </div>
+        </div>
 
-        <div className="space-y-2">
+        <div className="space-y-3 border-t border-border pt-5">
           <p className="text-sm font-medium text-foreground">Thumbnail</p>
           {course.thumbnail ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={course.thumbnail} alt="" className="aspect-video w-full rounded-md border border-border object-cover" />
+            <img src={course.thumbnail} alt="" className="aspect-video w-full max-w-sm rounded-md border border-border object-cover" />
           ) : (
             <p className="text-sm text-muted-foreground">No thumbnail yet.</p>
           )}
           {uploadProgress !== null ? (
             <p className="text-sm text-muted-foreground">Uploading {uploadProgress}%</p>
           ) : (
-            <label className="inline-flex h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+            <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:border-border-strong hover:bg-muted">
               <input type="file" accept="image/*" className="sr-only" onChange={upload} />
               {course.thumbnail ? "Replace image" : "Upload image"}
             </label>
           )}
         </div>
 
-        <Button type="submit" fullWidth loading={saving} disabled={!title.trim() || !levelId}>
-          Save details
-        </Button>
+        <div className="flex justify-end border-t border-border pt-5">
+          <Button type="submit" loading={saving} disabled={!title.trim() || !levelId}>
+            Save details
+          </Button>
+        </div>
       </form>
 
       {picking && (
@@ -697,7 +705,7 @@ function SkillsDialog({
           {groups.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No skills match.</p>}
           {groups.map(([group, list]) => (
             <fieldset key={group}>
-              <legend className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{group}</legend>
+              <legend className="mb-2 text-sm font-medium text-muted-foreground">{group}</legend>
               <div className="space-y-1.5">
                 {list.map((skill) => (
                   <label
@@ -818,7 +826,7 @@ function PlacementCard({
               </SelectInput>
             </Field>
           )}
-          <Button fullWidth variant="secondary" loading={saving} disabled={!changed} onClick={save}>
+          <Button variant="secondary" loading={saving} disabled={!changed} onClick={save}>
             Save placement
           </Button>
         </div>
@@ -855,7 +863,7 @@ function InstructorsCard({ course, canManage, onChanged }: { course: Course; can
         </ul>
       )}
       {canManage && (
-        <Button className="mt-4" fullWidth variant="secondary" onClick={() => setPicking(true)}>
+        <Button className="mt-4" variant="secondary" onClick={() => setPicking(true)}>
           Choose instructors
         </Button>
       )}
@@ -912,8 +920,8 @@ function DeleteCard({ course }: { course: Course }) {
           </Button>
         </div>
       ) : (
-        <Button className="mt-4" variant="ghost" fullWidth onClick={() => setConfirming(true)}>
-          <span className="text-danger">Delete course</span>
+        <Button className="mt-4" variant="danger-ghost" size="sm" onClick={() => setConfirming(true)}>
+          Delete course
         </Button>
       )}
     </Card>

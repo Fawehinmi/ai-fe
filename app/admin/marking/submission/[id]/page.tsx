@@ -232,7 +232,7 @@ export default function MarkSubmissionPage() {
               {peer.reviews.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No reviews yet.</p>
               ) : (
-                <ul className="divide-y divide-border rounded-md border border-border">
+                <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
                   {peer.reviews.map((review) => (
                     <li key={review._id} className="px-4 py-3">
                       <div className="flex justify-between gap-3 text-sm">
@@ -251,7 +251,7 @@ export default function MarkSubmissionPage() {
           )}
         </section>
 
-        <aside aria-label="Marking" className="space-y-5 rounded-md border border-border bg-surface p-5 xl:sticky xl:top-20">
+        <aside aria-label="Marking" className="space-y-5 rounded-lg border border-border bg-surface p-5 xl:sticky xl:top-20">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-base font-semibold text-foreground">Mark</h2>
             <p className="text-right">

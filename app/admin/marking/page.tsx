@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Card, Chip, EmptyState, ErrorState, PageHeader, PageLoader } from "@/components/ui";
+import { Badge, Card, Tab, TabBar, EmptyState, ErrorState, PageHeader, PageLoader } from "@/components/ui";
 import { PenCheck } from "@/components/ui/icons-extra";
 import { SelectInput } from "@/components/ui/SelectInput";
 import { ACTIVITY_KIND_LABELS } from "@/lib/api/activities";
@@ -48,6 +48,17 @@ export default function MarkingQueuePage() {
   return (
     <>
       <PageHeader title="Marking" description="Work waiting for you, oldest first. Open an item, then use J and K to move through the queue." />
+      <TabBar label="Kind of work">
+        <Tab selected={type === ""} onClick={() => setType("")}>
+          Everything
+        </Tab>
+        <Tab selected={type === "submission"} onClick={() => setType("submission")}>
+          Submissions
+        </Tab>
+        <Tab selected={type === "attempt"} onClick={() => setType("attempt")}>
+          Written answers
+        </Tab>
+      </TabBar>
 
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="lg:w-64">
@@ -77,17 +88,6 @@ export default function MarkingQueuePage() {
             ))}
           </SelectInput>
         </div>
-        <div className="flex gap-2">
-          <Chip selected={type === ""} onClick={() => setType("")}>
-            Everything
-          </Chip>
-          <Chip selected={type === "submission"} onClick={() => setType("submission")}>
-            Submissions
-          </Chip>
-          <Chip selected={type === "attempt"} onClick={() => setType("attempt")}>
-            Written answers
-          </Chip>
-        </div>
       </div>
 
       {failed ? (
@@ -105,20 +105,20 @@ export default function MarkingQueuePage() {
           <p className="mb-2 text-sm text-muted-foreground">
             {visible.length} waiting{visible.length >= 500 ? ", showing the oldest 500" : ""}
           </p>
-          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {visible.map((item) => (
               <li key={`${item.type}-${item.id}`}>
                 <Link
                   href={`/admin/marking/${item.type}/${item.id}`}
-                  className="grid gap-1 px-4 py-3 transition-colors hover:bg-muted sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-center sm:gap-4"
+                  className="grid gap-1 px-4 py-3 transition-colors hover:bg-muted sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_15rem] sm:items-center sm:gap-4"
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-foreground">{item.learnerName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{item.studentId ?? item.learnerEmail}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{item.studentId ?? item.learnerEmail}</span>
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm text-foreground">{item.activityTitle}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span className="block truncate text-foreground">{item.activityTitle}</span>
+                    <span className="block truncate text-sm text-muted-foreground">
                       {item.type === "attempt" ? "Written answers" : item.activityKind ? ACTIVITY_KIND_LABELS[item.activityKind] : "Submission"}, {item.courseTitle}
                     </span>
                   </span>
@@ -126,7 +126,7 @@ export default function MarkingQueuePage() {
                     {item.isLate && <Badge tone="warning">Late</Badge>}
                     {item.type === "submission" && item.version > 1 && <Badge>Resubmitted</Badge>}
                     {item.peerFallback && <Badge tone="primary">Peer review overdue</Badge>}
-                    <span className="whitespace-nowrap text-xs text-muted-foreground">{timeAgo(item.submittedAt)}</span>
+                    <span className="whitespace-nowrap text-sm text-muted-foreground">{timeAgo(item.submittedAt)}</span>
                   </span>
                 </Link>
               </li>
