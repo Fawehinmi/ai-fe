@@ -458,13 +458,20 @@ function ManageDialog({
           </section>
 
           <section aria-label="Roles" className="space-y-4">
-            {canEditRoles ? (
+            {!isStaff(user.roles) ? (
+              <>
+                <h3 className="text-sm font-semibold text-foreground">Roles</h3>
+                <RoleBadges roles={user.roles} />
+                <p className="text-sm text-muted-foreground">
+                  A learner account can&apos;t be given staff roles. To add this person as staff, invite them with a separate email.
+                </p>
+              </>
+            ) : canEditRoles ? (
               <>
                 <RolePicker value={roles} onChange={setRoles} canGrantPrivileged={actorIsSuper} lockedRoles={lockedRoles} />
-                {user.roles.includes(ROLES.STUDENT) && isStaff(roles) && (
+                {roles.includes(ROLES.STUDENT) && !isStaff(roles) && (
                   <Alert tone="warning">
-                    Staff can&apos;t use learner features. They will lose access to any courses they are taking. Their progress and payments are
-                    kept, and come back if you make them a learner again.
+                    This removes their staff access. You can&apos;t make this account staff again. They would need a separate email.
                   </Alert>
                 )}
                 <Button
@@ -626,7 +633,7 @@ function InviteDialog({
             </Alert>
           )}
           {!result.created && (
-            <p className="text-sm text-muted-foreground">This email already had an account, so it now has these staff roles and no longer works as a learner account.</p>
+            <p className="text-sm text-muted-foreground">This email already had an account, so the new roles were added to it.</p>
           )}
           <div className="flex justify-end">
             <Button onClick={close}>Done</Button>
