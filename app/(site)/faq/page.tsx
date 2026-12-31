@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteHeading, SitePage } from "@/components/site/SiteChrome";
+import { SitePage, SiteSection } from "@/components/site/SiteChrome";
 import { SiteMarkdown } from "@/components/site/SiteMarkdown";
+import { ChevronDown } from "@/components/ui/icons";
 import { getSite, type FaqGroup } from "@/lib/site-data";
 
 export const metadata: Metadata = {
@@ -21,41 +22,37 @@ export default async function FaqPage() {
   const site = await getSite();
   const faqs = site?.content.faqs ?? [];
   return (
-    <SitePage narrow>
-      <SiteHeading title="Questions and answers" intro="If your question isn't here, send us a message and we'll answer it." />
-      <div className="space-y-10">
-        {GROUPS.map((group) => {
-          const items = faqs.filter((faq) => (faq.group ?? "general") === group.key);
-          if (!items.length) return null;
-          return (
-            <section key={group.key} aria-labelledby={`faq-${group.key}`}>
-              <h2 id={`faq-${group.key}`} className="mb-3 text-xl font-semibold text-foreground">
-                {group.title}
-              </h2>
-              <div className="divide-y divide-border border-y border-border">
-                {items.map((faq) => (
-                  <details key={faq.question} className="group py-4">
-                    <summary className="flex cursor-pointer list-none items-start justify-between gap-4 font-medium text-foreground">
-                      {faq.question}
-                      <span aria-hidden="true" className="text-muted-foreground transition-transform group-open:rotate-45">
-                        +
-                      </span>
-                    </summary>
-                    <SiteMarkdown source={faq.answer} className="mt-2 text-muted-foreground" />
-                  </details>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-      <p className="mt-12 text-muted-foreground">
-        Still unsure?{" "}
-        <Link href="/contact" className="font-medium text-primary underline underline-offset-2">
-          Send us a message
-        </Link>
-        .
-      </p>
+    <SitePage
+      title="Questions and answers"
+      intro={
+        <>
+          If your question isn&apos;t here,{" "}
+          <Link href="/contact" className="text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-foreground">
+            send us a message
+          </Link>{" "}
+          and we&apos;ll answer it.
+        </>
+      }
+    >
+      {GROUPS.map((group) => {
+        const items = faqs.filter((faq) => (faq.group ?? "general") === group.key);
+        if (!items.length) return null;
+        return (
+          <SiteSection key={group.key} id={`faq-${group.key}`} title={group.title}>
+            <div className="divide-y divide-border border-y border-border">
+              {items.map((faq) => (
+                <details key={faq.question} className="group">
+                  <summary className="flex cursor-pointer list-none items-start justify-between gap-6 rounded-sm py-4 font-medium text-foreground [&::-webkit-details-marker]:hidden">
+                    {faq.question}
+                    <ChevronDown className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                  </summary>
+                  <SiteMarkdown source={faq.answer} className="pb-5 pr-10 text-muted-foreground" />
+                </details>
+              ))}
+            </div>
+          </SiteSection>
+        );
+      })}
     </SitePage>
   );
 }

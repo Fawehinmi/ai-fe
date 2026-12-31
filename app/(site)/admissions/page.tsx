@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteHeading, SitePage } from "@/components/site/SiteChrome";
+import { SitePage, SiteSection } from "@/components/site/SiteChrome";
 import { AdmissionSteps } from "@/components/site/AdmissionSteps";
 import { CohortList } from "@/components/site/CohortList";
 import { getCohorts } from "@/lib/site-data";
@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   title: "Admissions | AI-BBI",
   description: "How applying works: free application, placement test, a 14-day offer, and fees in up to three parts.",
 };
+
+const textLink = "text-foreground underline decoration-border-strong underline-offset-4 transition-colors hover:decoration-foreground";
 
 const FACTS = [
   {
@@ -32,39 +34,12 @@ const FACTS = [
 export default async function AdmissionsPage() {
   const cohorts = (await getCohorts()) ?? [];
   return (
-    <SitePage>
-      <SiteHeading title="Admissions" intro="Cohorts learn together, week by week, with live classes and instructors who mark your work. Here is how joining one works." />
+    <SitePage title="Admissions" intro="Cohorts learn together, week by week, with live classes and instructors who mark your work. Here is how joining one works.">
+      <SiteSection id="steps" title="From application to first class" intro="Applying is free, and you pay only after you're offered a place.">
+        <AdmissionSteps detailed />
+      </SiteSection>
 
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <section aria-labelledby="steps">
-          <h2 id="steps" className="mb-6 text-xl font-semibold text-foreground">
-            From application to first class
-          </h2>
-          <AdmissionSteps detailed />
-        </section>
-        <section aria-labelledby="good-to-know">
-          <h2 id="good-to-know" className="mb-6 text-xl font-semibold text-foreground">
-            Good to know
-          </h2>
-          <dl className="space-y-6">
-            {FACTS.map((fact) => (
-              <div key={fact.title}>
-                <dt className="font-semibold text-foreground">{fact.title}</dt>
-                <dd className="mt-1 text-muted-foreground">{fact.body}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-8 text-sm text-muted-foreground">
-            More answers on the{" "}
-            <Link href="/faq" className="font-medium text-primary underline underline-offset-2">
-              questions page
-            </Link>
-            .
-          </p>
-        </section>
-      </div>
-
-      <section aria-labelledby="open-cohorts" className="mt-16">
+      <section aria-labelledby="open-cohorts">
         <h2 id="open-cohorts" className="mb-6 text-xl font-semibold text-foreground">
           Cohorts open for applications
         </h2>
@@ -73,13 +48,36 @@ export default async function AdmissionsPage() {
         ) : (
           <p className="text-muted-foreground">
             No cohort is taking applications right now.{" "}
-            <Link href="/contact" className="font-medium text-primary underline underline-offset-2">
+            <Link href="/contact" className={textLink}>
               Ask to be told when the next one opens
             </Link>
             , or start self-paced today.
           </p>
         )}
       </section>
+
+      <SiteSection
+        id="good-to-know"
+        title="Good to know"
+        intro={
+          <>
+            More answers on the{" "}
+            <Link href="/faq" className={textLink}>
+              questions page
+            </Link>
+            .
+          </>
+        }
+      >
+        <dl className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          {FACTS.map((fact) => (
+            <div key={fact.title}>
+              <dt className="font-medium text-foreground">{fact.title}</dt>
+              <dd className="mt-1 text-muted-foreground">{fact.body}</dd>
+            </div>
+          ))}
+        </dl>
+      </SiteSection>
     </SitePage>
   );
 }

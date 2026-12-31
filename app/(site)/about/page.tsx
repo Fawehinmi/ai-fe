@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { SiteHeading, SitePage } from "@/components/site/SiteChrome";
-import { SiteMarkdown } from "@/components/site/SiteMarkdown";
+import { SiteArticle } from "@/components/site/SiteArticle";
+import { SitePage } from "@/components/site/SiteChrome";
 import { getSite } from "@/lib/site-data";
 
 export const metadata: Metadata = {
@@ -11,9 +11,8 @@ export const metadata: Metadata = {
 export default async function AboutPage() {
   const site = await getSite();
   return (
-    <SitePage narrow>
-      <SiteHeading title={`About ${site?.institute.instituteName || "AI-BBI"}`} intro={site?.institute.tagline} />
-      <SiteMarkdown source={site?.content.about ?? ""} />
+    <SitePage title={`About ${site?.institute.instituteName || "AI-BBI"}`} intro={site?.institute.tagline}>
+      <SiteArticle source={site?.content.about ?? ""} />
     </SitePage>
   );
 }

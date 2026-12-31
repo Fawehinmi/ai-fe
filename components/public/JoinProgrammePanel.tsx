@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, ButtonLink, Card, useErrorDialog } from "@/components/ui";
+import { Button, ButtonLink, Card, useErrorDialog } from "@/components/ui";
 import { LEARNING_MODE_LABELS, type LearningMode } from "@/lib/api/cohorts";
 import { goToCheckout, startSelfPaced } from "@/lib/api/programme-enrollments";
 import { isStaff, rolesOf } from "@/lib/roles";
@@ -56,59 +56,60 @@ export function JoinProgrammePanel({ programme, intakes }: JoinProgrammePanelPro
   const nothingOpen = !selfPaced.open && cohorts.length === 0;
 
   return (
-    <div className="space-y-4">
+    <div className="divide-y divide-border rounded-xl border border-border bg-surface">
       {selfPaced.open && (
-        <Card>
-          <p className="text-sm font-medium text-muted-foreground">Learn on your own</p>
-          <p className="mt-1 text-2xl font-semibold text-foreground">{selfPaced.price > 0 ? formatMoney(selfPaced.price) : "Free"}</p>
+        <section aria-labelledby="self-paced" className="p-6">
+          <h2 id="self-paced" className="font-medium text-foreground">
+            Learn on your own
+          </h2>
+          <p className="mt-2 text-3xl font-semibold tabular-nums text-foreground">{selfPaced.price > 0 ? formatMoney(selfPaced.price) : "Free"}</p>
           <p className="mt-2 text-sm text-muted-foreground">
             Every course in the programme, at your own pace, for {selfPaced.accessMonths} month{selfPaced.accessMonths === 1 ? "" : "s"}.
             {selfPaced.renewalPrice > 0 ? ` Renew afterwards for ${formatMoney(selfPaced.renewalPrice)}.` : ""}
           </p>
           {!staff && (
-            <Button className="mt-4" fullWidth loading={starting} onClick={startOnMyOwn}>
+            <Button className="mt-5" size="lg" fullWidth loading={starting} onClick={startOnMyOwn}>
               {session ? "Start self-paced" : "Sign in to start"}
             </Button>
           )}
-        </Card>
+        </section>
       )}
 
       {cohorts.length > 0 && (
-        <Card>
-          <p className="text-sm font-medium text-muted-foreground">Learn with a cohort</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Start on a set date with classmates, live classes, weekly deadlines and feedback from instructors.
-          </p>
-          <ul className="mt-4 space-y-4">
+        <section aria-labelledby="with-cohort" className="p-6">
+          <h2 id="with-cohort" className="font-medium text-foreground">
+            Learn with a cohort
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Start on a set date with classmates, live classes, weekly deadlines and feedback from instructors.</p>
+          <ul className="mt-2 divide-y divide-border">
             {cohorts.map((cohort) => {
               const full = cohort.placesLeft !== null && cohort.placesLeft <= 0;
               const parts = cohort.instalmentCount > 1 ? cohort.instalmentCount : 0;
               return (
-                <li key={cohort._id} className="rounded-md border border-border p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold text-foreground">{cohort.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        Starts {formatDate(cohort.startDate)}, {LEARNING_MODE_LABELS[cohort.mode as LearningMode] ?? cohort.mode}
-                      </p>
-                      {cohort.venue && cohort.mode !== "online" && <p className="text-sm text-muted-foreground">{cohort.venue}</p>}
-                    </div>
-                    {cohort.placesLeft !== null && (
-                      <Badge tone={full ? "danger" : "neutral"}>{full ? "Full" : `${cohort.placesLeft} places left`}</Badge>
-                    )}
+                <li key={cohort._id} className="py-5 last:pb-0">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h3 className="font-medium text-foreground">{cohort.name}</h3>
+                    <p className="font-medium tabular-nums text-foreground">{cohort.price > 0 ? formatMoney(cohort.price) : "Free"}</p>
                   </div>
-                  <p className="mt-3 text-lg font-semibold text-foreground">{cohort.price > 0 ? formatMoney(cohort.price) : "Free"}</p>
-                  {parts > 0 && cohort.price > 0 && (
-                    <p className="text-sm text-muted-foreground">or {parts} payments of about {formatMoney(Math.ceil(cohort.price / parts))}</p>
-                  )}
-                  {cohort.applicationDeadline && (
-                    <p className="mt-1 text-sm text-muted-foreground">Apply by {formatDate(cohort.applicationDeadline)}</p>
-                  )}
+                  <div className="mt-1 text-sm text-muted-foreground">
+                    {parts > 0 && cohort.price > 0 && (
+                      <p>
+                        Or {parts} payments of about {formatMoney(Math.ceil(cohort.price / parts))}
+                      </p>
+                    )}
+                    <p>
+                      Starts {formatDate(cohort.startDate)}, {LEARNING_MODE_LABELS[cohort.mode as LearningMode] ?? cohort.mode}
+                    </p>
+                    {cohort.venue && cohort.mode !== "online" && <p>{cohort.venue}</p>}
+                    {cohort.applicationDeadline && <p>Apply by {formatDate(cohort.applicationDeadline)}</p>}
+                    {cohort.placesLeft !== null && <p className="text-foreground">{full ? "Full" : `${cohort.placesLeft} place${cohort.placesLeft === 1 ? "" : "s"} left`}</p>}
+                  </div>
                   {!staff && (
                     <ButtonLink
-                      className="mt-3"
+                      className="mt-4"
                       fullWidth
-                      variant={selfPaced.open ? "secondary" : "primary"}
+                      variant={selfPaced.open ? "outline" : "primary"}
+                      aria-label={`${full ? "Apply for the waiting list" : "Apply"}, ${cohort.name}`}
                       href={
                         session
                           ? `/apply/${cohort._id}?programme=${encodeURIComponent(programme.slug)}`
@@ -122,23 +123,19 @@ export function JoinProgrammePanel({ programme, intakes }: JoinProgrammePanelPro
               );
             })}
           </ul>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Applying is free. You&apos;ll take a short placement test, and pay only after you&apos;re offered a place.
-          </p>
-        </Card>
+          <p className="mt-4 text-sm text-muted-foreground">Applying is free. You&apos;ll take a short placement test, and pay only after you&apos;re offered a place.</p>
+        </section>
       )}
 
       {staff && !nothingOpen && (
-        <p className="text-sm text-muted-foreground">You&apos;re signed in as staff, so you can&apos;t enroll or apply.</p>
+        <p className="p-6 text-sm text-muted-foreground">You&apos;re signed in as staff, so you can&apos;t enroll or apply.</p>
       )}
 
       {nothingOpen && (
-        <Card>
+        <div className="p-6">
           <p className="font-medium text-foreground">Not open for enrollment right now</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            New cohorts are announced here. You can still take the programme&apos;s courses one at a time.
-          </p>
-        </Card>
+          <p className="mt-1 text-sm text-muted-foreground">New cohorts are announced here. You can still take the programme&apos;s courses one at a time.</p>
+        </div>
       )}
     </div>
   );

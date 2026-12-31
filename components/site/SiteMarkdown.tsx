@@ -16,7 +16,7 @@ function inline(text: string, key: string): ReactNode[] {
     if (link) {
       const href = safeHref(link[2]);
       return href ? (
-        <a key={id} href={href} className="font-medium text-primary underline underline-offset-2">
+        <a key={id} href={href} className="font-medium text-primary underline underline-offset-4">
           {link[1]}
         </a>
       ) : (
@@ -47,7 +47,7 @@ export function SiteMarkdown({ source, className }: { source: string; className?
     }
     if (list.length) {
       blocks.push(
-        <ul key={`l${blocks.length}`} className="my-4 list-disc space-y-1.5 pl-6">
+        <ul key={`l${blocks.length}`} className="my-4 list-disc space-y-2 pl-5 marker:text-faint-foreground">
           {list.map((item, index) => (
             <li key={index}>{inline(item, `l${blocks.length}-${index}`)}</li>
           ))}
@@ -79,7 +79,7 @@ export function SiteMarkdown({ source, className }: { source: string; className?
     } else if (line.startsWith("## ")) {
       flush();
       blocks.push(
-        <h2 key={`h${blocks.length}`} className="mb-3 mt-10 text-2xl font-semibold tracking-tight text-foreground first:mt-0">
+        <h2 key={`h${blocks.length}`} className="mb-3 mt-10 text-xl font-semibold text-foreground">
           {inline(line.slice(3), `h${blocks.length}`)}
         </h2>
       );
@@ -95,5 +95,5 @@ export function SiteMarkdown({ source, className }: { source: string; className?
   }
   flush();
 
-  return <div className={cn("lesson-content max-w-[68ch] text-foreground", className)}>{blocks}</div>;
+  return <div className={cn("max-w-[65ch] leading-7 text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}>{blocks}</div>;
 }

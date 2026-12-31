@@ -42,7 +42,7 @@ export function ContactForm() {
 
   if (sent) {
     return (
-      <div className="rounded-md border border-border bg-surface p-6">
+      <div role="status" className="rounded-xl border border-border bg-surface p-5 sm:p-8">
         <p className="text-lg font-semibold text-foreground">Thanks, {name.split(" ")[0]}. Your message is with us.</p>
         <p className="mt-2 text-muted-foreground">We&apos;ll reply to {email}.</p>
       </div>
@@ -50,7 +50,7 @@ export function ContactForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-md border border-border bg-surface p-6">
+    <form onSubmit={submit} className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-8">
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Your name" htmlFor="contact-name">
           <Input id="contact-name" required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
@@ -60,7 +60,7 @@ export function ContactForm() {
         </Field>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Phone (optional)" htmlFor="contact-phone">
+        <Field label="Phone" htmlFor="contact-phone" optional>
           <Input id="contact-phone" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} />
         </Field>
         <Field label="What it's about" htmlFor="contact-topic">
@@ -82,7 +82,7 @@ export function ContactForm() {
         <input id="contact-website" tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} />
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
-      <Button type="submit" loading={sending} disabled={!name.trim() || !email.trim() || !message.trim()}>
+      <Button type="submit" size="lg" loading={sending}>
         Send message
       </Button>
     </form>
