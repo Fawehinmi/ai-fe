@@ -20,7 +20,7 @@ import {
   Spinner,
   useErrorDialog,
 } from "@/components/ui";
-import { CheckCircle, ChevronLeft, Compass, Search, XCircle } from "@/components/ui/icons";
+import { CheckCircle, ChevronLeft, Compass, Search } from "@/components/ui/icons";
 import {
   getSkillPlacementQuiz,
   getStudentSkills,
@@ -181,20 +181,20 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-border bg-surface">
-        <div className="page-width flex h-16 items-center justify-between">
+    <div className="min-h-dvh bg-surface">
+      <header className="border-b border-border">
+        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo />
           <ThemeToggle />
         </div>
       </header>
 
-      <main id="main-content" className="page-width py-10 sm:py-14">
-        <div className="mx-auto max-w-3xl">
+      <main id="main-content" className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+        <div>
           {step === "select" && (
             <div className="animate-fade-in">
               <p className="text-sm text-muted-foreground">Step 1 of 2</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">Which of these skills do you already have?</h1>
+              <h1 className="mt-1 text-[1.75rem] font-semibold leading-tight text-foreground sm:text-[2rem]">Which of these skills do you already have?</h1>
               <p className="mt-2 max-w-xl text-muted-foreground">
                 Pick any you know. You&apos;ll answer a few questions for each one, and every skill you pass unlocks the courses that need it.
               </p>
@@ -249,7 +249,7 @@ export default function OnboardingPage() {
                               {list.filter((skill) => selected.includes(skill._id)).length} of {list.length} selected
                             </span>
                           </div>
-                          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                          <div className="mt-4 grid gap-3 sm:grid-cols-2">
                             {list.map((skill) => (
                               <CheckboxField
                                 key={skill._id}
@@ -265,14 +265,14 @@ export default function OnboardingPage() {
                     </div>
                   )}
 
-                  <div className="sticky bottom-0 mt-10 border-t border-border bg-background py-4">
+                  <div className="sticky bottom-0 mt-10 border-t border-border bg-surface py-4">
                     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                       {selected.length > 0 ? (
                         <Button variant="ghost" onClick={() => setSelected([])}>
                           Clear selection
                         </Button>
                       ) : (
-                        <span className="text-sm text-muted-foreground">New to all of these? Start with the foundation courses.</span>
+                        <span className="text-sm text-muted-foreground">New to all of these? That is fine.</span>
                       )}
                       {selected.length === 0 ? (
                         <Button size="lg" loading={leaving} onClick={() => finishOnboarding("/courses")}>
@@ -293,8 +293,8 @@ export default function OnboardingPage() {
           {step === "quiz" && currentSet && question && (
             <div className="animate-fade-in">
               <p className="text-sm text-muted-foreground">Step 2 of 2</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{skillName(currentSet.skillId)}</h1>
-              <p className="mt-1.5 text-sm text-muted-foreground">
+              <h1 className="mt-1 text-[1.75rem] font-semibold leading-tight text-foreground sm:text-[2rem]">{skillName(currentSet.skillId)}</h1>
+              <p className="mt-2 text-muted-foreground">
                 Skill {setIndex + 1} of {sets.length}, question {questionIndex + 1} of {currentSet.questions.length}
               </p>
 
@@ -305,15 +305,15 @@ export default function OnboardingPage() {
                 </span>
               </div>
 
-              <Card className="mt-6">
+              <div className="mt-10">
                 {question.questionType === "multiple_choice" ? (
                   <fieldset>
-                    <legend className="text-base font-medium leading-relaxed text-foreground">{question.questionText}</legend>
-                    <div className="mt-5 space-y-2.5">
+                    <legend className="text-xl font-medium leading-relaxed text-foreground">{question.questionText}</legend>
+                    <div className="mt-6 space-y-3">
                       {question.options?.map((option) => (
                         <label
                           key={option.id}
-                          className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3.5 text-sm transition-colors hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
+                          className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface p-4 transition-colors hover:border-border-strong has-checked:border-primary has-checked:bg-primary-soft"
                         >
                           <input
                             type="radio"
@@ -321,7 +321,7 @@ export default function OnboardingPage() {
                             value={option.id}
                             checked={answers[question._id] === option.id}
                             onChange={() => setAnswer(question._id, option.id)}
-                            className="mt-0.5 size-4 shrink-0 cursor-pointer"
+                            className="mt-1 size-4 shrink-0 cursor-pointer"
                           />
                           <span className="text-foreground">{option.text}</span>
                         </label>
@@ -339,7 +339,7 @@ export default function OnboardingPage() {
                     />
                   </Field>
                 )}
-              </Card>
+              </div>
 
               {showMissing && unansweredCount > 0 && (
                 <Alert tone="warning" className="mt-4">
@@ -348,24 +348,25 @@ export default function OnboardingPage() {
                 </Alert>
               )}
 
-              <div className="mt-6 flex items-center justify-between gap-3">
-                <Button variant="secondary" icon={<ChevronLeft />} onClick={() => jumpTo(position - 2)} disabled={position === 1}>
+              <div className="mt-10 flex items-center justify-between gap-3">
+                <Button size="lg" variant="secondary" icon={<ChevronLeft />} onClick={() => jumpTo(position - 2)} disabled={position === 1}>
                   Previous
                 </Button>
                 {position < allQuestions.length ? (
-                  <Button onClick={() => jumpTo(position)}>Next question</Button>
+                  <Button size="lg" onClick={() => jumpTo(position)}>Next question</Button>
                 ) : (
-                  <Button onClick={submitAnswers}>Submit answers</Button>
+                  <Button size="lg" onClick={submitAnswers}>Submit answers</Button>
                 )}
               </div>
             </div>
           )}
 
           {step === "checking" && (
-            <div role="status" className="flex flex-col items-center py-20 text-center">
-              <Spinner className="size-7 text-primary" />
-              <h1 className="mt-5 text-lg font-semibold text-foreground">Checking your answers</h1>
-              <p className="mt-1 text-sm text-muted-foreground">This takes a few seconds.</p>
+            <div role="status" className="py-10">
+              <h1 className="flex items-center gap-3 text-2xl font-semibold text-foreground">
+                <Spinner className="size-5" />
+                Checking your answers</h1>
+              <p className="mt-2 text-muted-foreground">This takes a few seconds.</p>
             </div>
           )}
 
@@ -407,8 +408,8 @@ function Result({
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-        {mastered > 0 ? `You've mastered ${plural(mastered, "skill")}` : "Start with the foundation courses"}
+      <h1 className="text-[1.75rem] font-semibold leading-tight text-foreground sm:text-[2rem]">
+        {mastered > 0 ? `You already know ${plural(mastered, "skill")}` : "Start with the foundation courses"}
       </h1>
       <p className="mt-2 max-w-xl text-muted-foreground">
         {mastered > 0
@@ -419,16 +420,16 @@ function Result({
       <Card padding="none" className="mt-8">
         <ul className="divide-y divide-border">
           {result.verdicts.map((verdict) => (
-            <li key={verdict.skillId} className="flex items-center gap-3 px-5 py-4">
-              {verdict.passed ? <CheckCircle className="size-5 text-success" /> : <XCircle className="size-5 text-muted-foreground" />}
+            <li key={verdict.skillId} className="flex items-center gap-4 px-5 py-4">
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-foreground">{verdict.skillName}</p>
                 <p className="text-sm text-muted-foreground">
                   {verdict.score} of {verdict.total} correct ({verdict.percentage}%)
                 </p>
               </div>
-              <span className={verdict.passed ? "text-sm font-medium text-success" : "text-sm text-muted-foreground"}>
-                {verdict.passed ? "Mastered" : "Not yet"}
+              <span className={verdict.passed ? "inline-flex items-center gap-1.5 text-sm font-medium text-success" : "text-sm text-muted-foreground"}>
+                {verdict.passed && <CheckCircle className="size-4" />}
+                {verdict.passed ? "Passed" : "Not yet"}
               </span>
             </li>
           ))}
@@ -439,7 +440,7 @@ function Result({
         <Button size="lg" loading={leaving} onClick={() => onContinue("/courses")}>
           See your courses
         </Button>
-        <Button size="lg" variant="secondary" disabled={leaving} onClick={() => onContinue("/dashboard")}>
+        <Button size="lg" variant="outline" disabled={leaving} onClick={() => onContinue("/dashboard")}>
           Go to dashboard
         </Button>
       </div>
