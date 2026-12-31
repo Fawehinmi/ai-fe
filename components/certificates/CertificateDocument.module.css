@@ -1,0 +1,91 @@
+/* One A4 landscape sheet. --mm is a millimetre of that sheet at whatever width it is shown. */
+.sheet {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: #171718;
+  color-scheme: light;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.page {
+  --mm: calc(100cqw / 297);
+  position: relative;
+  height: calc(209.5 * var(--mm));
+  overflow: hidden;
+}
+.paper {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+}
+.written,
+.award p {
+  font-size: calc(var(--size) * var(--mm));
+  line-height: calc(var(--leading) * var(--mm));
+}
+.written {
+  position: absolute;
+  top: calc(var(--top) * var(--mm));
+  left: calc(var(--left) * var(--mm));
+  width: calc(var(--width) * var(--mm));
+}
+.quiet { color: #57575c; }
+.strong { font-weight: 600; }
+.right { font-weight: 600; text-align: right; }
+.figure { font-weight: 500; font-variant-numeric: tabular-nums; }
+.name {
+  color: #1d46c2;
+  font-family: var(--font-reading-family), Georgia, "Times New Roman", serif;
+  white-space: nowrap;
+}
+.award {
+  position: absolute;
+  top: calc(120 * var(--mm));
+  left: calc(24 * var(--mm));
+  width: calc(249 * var(--mm));
+}
+.award p { text-wrap: wrap; }
+.award .strong,
+.award .description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.award .description { margin-top: calc(3 * var(--mm)); color: #57575c; }
+.qr {
+  position: absolute;
+  top: calc(156 * var(--mm));
+  left: calc(242.9 * var(--mm));
+  width: calc(32 * var(--mm));
+  height: calc(32 * var(--mm));
+}
+.revoked {
+  position: absolute;
+  top: calc(44 * var(--mm));
+  right: calc(24 * var(--mm));
+  padding: calc(1.4 * var(--mm)) calc(4 * var(--mm));
+  border: calc(0.7 * var(--mm)) solid #c8281e;
+  color: #c8281e;
+  font-size: calc(7.5 * var(--mm));
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Print the sheet alone, on one page, whatever it sits inside on screen. */
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  :global(body):has(.sheet) { min-height: 0; background: #fff; }
+  :global(body):has(.sheet) :global(*):has(.sheet) { display: contents; }
+  :global(body):has(.sheet) :global(*):not(:has(.sheet)):not(.sheet):not(.sheet *) { display: none; }
+  .sheet {
+    max-width: none;
+    border: 0;
+    break-inside: avoid;
+  }
+}

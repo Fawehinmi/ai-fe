@@ -45,7 +45,6 @@ export default async function VerifiedCertificatePage({ params }: Props) {
         </>
       }
     >
-      <style>{`@media print { header, footer, .no-print { display: none !important; } main > div { padding: 0 !important; max-width: none !important; } body { background: #fff !important; } @page { size: A4 landscape; margin: 0; } .certificate { max-width: none !important; width: 100vw; height: 100vh; aspect-ratio: auto; border: 0 !important; } }`}</style>
       <CertificateDocument certificate={certificate} verifyUrl={verifyUrl} />
     </SitePage>
   );
